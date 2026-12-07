@@ -174,7 +174,7 @@ export function Shelf() {
         <div className="lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-10">
           {/* Shelves: a rail on desktop, a row to swipe on a phone. */}
           <nav aria-label="Library sections" className="mb-6 lg:mb-0">
-            <div className="lg:sticky lg:top-24">
+            <div className="lg:sticky lg:top-0">
               <ul className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0">
                 {tabs.map((t) => {
                   const on = tab === t.value;

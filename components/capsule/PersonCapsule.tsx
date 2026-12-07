@@ -8,7 +8,7 @@ import { Go } from '@/components/shell/nav';
 import { ErrorNote, Pic, Seg } from '@/components/ui/kit';
 import { PosterReel, PosterTile } from '@/components/ui/Poster';
 import { BorderBeam } from '@/components/ui/border-beam';
-import { Cells, Chapters, PageSkeleton, Sec, useSections } from './parts';
+import { Cells, Chapters, PageSkeleton, Sec, SectionBar, useSections } from './parts';
 import { cn, formatDate, yearOf } from '@/lib/utils';
 import type { MovieSummary } from '@/types/tmdb';
 
@@ -133,20 +133,18 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
       </header>
 
       {/* ------------------------------------------------ Section bar */}
-      <div className="sticky top-[68px] z-20 mx-auto max-w-[1400px] px-5 py-3 sm:top-[76px] sm:px-8 lg:px-12">
-        <div className="inline-block max-w-full rounded-full bg-paper/80 backdrop-blur-xl">
-          <Chapters
-            value={section}
-            onChange={jump}
-            options={[
-              { value: 'start', label: 'Start here' },
-              { value: 'known', label: 'Known for' },
-              { value: 'films', label: 'Filmography', count: unique.length },
-              { value: 'bio', label: 'Biography' },
-            ]}
-          />
-        </div>
-      </div>
+      <SectionBar>
+        <Chapters
+        value={section}
+        onChange={jump}
+        options={[
+          { value: 'start', label: 'Start here' },
+          { value: 'known', label: 'Known for' },
+          { value: 'films', label: 'Filmography', count: unique.length },
+          { value: 'bio', label: 'Biography' },
+        ]}
+      />
+      </SectionBar>
 
       <div className="mx-auto max-w-[1400px] space-y-20 px-5 pb-24 pt-6 sm:px-8 lg:px-12">
         <Sec id="start" label="Start here" title="The quickest way in" aside="five best-rated">

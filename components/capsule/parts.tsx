@@ -149,7 +149,7 @@ export function Sec({
   children: ReactNode;
 }) {
   return (
-    <section data-sec={id} className="scroll-mt-40" aria-label={title}>
+    <section data-sec={id} className="scroll-mt-44" aria-label={title}>
       <div className="mb-7 flex items-end gap-4">
         <div>
           <p className="t-mono text-dim">{label}</p>
@@ -186,5 +186,46 @@ export function PageSkeleton() {
       <div className="skeleton h-5 w-2/5" />
       <div className="skeleton h-48 w-full max-w-3xl" />
     </div>
+  );
+}
+
+/**
+ * The section tabs of a capsule page. They stick to the top while the page scrolls, and
+ * once stuck a blurred band slides in behind them (and behind the back/close buttons), so
+ * the page never shows through the tabs.
+ * Must be a direct child of the element that scrolls.
+ */
+export function SectionBar({ children }: { children: ReactNode }) {
+  const mark = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = mark.current;
+    const root = el?.parentElement;
+    if (!el || !root) return;
+    const io = new IntersectionObserver(
+      ([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 200),
+      { root, rootMargin: '-80px 0px 0px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  return (
+    <>
+      <div ref={mark} aria-hidden />
+      {/* Full width and 68–76px taller than the tabs: that extra height sits under the header. */}
+      <div className="pointer-events-none sticky top-0 z-20 -mt-[68px] pt-[68px] sm:-mt-[76px] sm:pt-[76px]">
+        <span
+          aria-hidden
+          className={cn(
+            'absolute inset-0 border-b border-line bg-paper/75 backdrop-blur-2xl transition-opacity duration-300',
+            stuck ? 'opacity-100' : 'opacity-0',
+          )}
+        />
+        <div className="relative mx-auto max-w-[1400px] px-5 py-3 sm:px-8 lg:px-12">
+          <div className="pointer-events-auto inline-block max-w-full">{children}</div>
+        </div>
+      </div>
+    </>
   );
 }

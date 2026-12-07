@@ -98,7 +98,7 @@ export function Calendar() {
         <ol className="space-y-8">
           {groups.map(([key, movies]) => (
             <li key={key} className="grid gap-x-10 gap-y-4 border-t border-line pt-8 first:border-0 first:pt-0 lg:grid-cols-[180px_minmax(0,1fr)]">
-              <div className="flex items-baseline gap-3 lg:sticky lg:top-24 lg:block lg:h-fit">
+              <div className="flex items-baseline gap-3 lg:sticky lg:top-0 lg:block lg:h-fit">
                 {group === 'week' ? (
                   <>
                     <p className="t-mono text-dim">Week of</p>

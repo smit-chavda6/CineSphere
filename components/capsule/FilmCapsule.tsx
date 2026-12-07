@@ -24,7 +24,7 @@ import { useUi } from '@/store/ui';
 import { Go } from '@/components/shell/nav';
 import { ErrorNote, Pic, Stars } from '@/components/ui/kit';
 import { PosterReel } from '@/components/ui/Poster';
-import { Chapters, PageSkeleton } from './parts';
+import { Chapters, PageSkeleton, SectionBar } from './parts';
 import { Lens } from '@/components/ui/lens';
 import { BorderBeam } from '@/components/ui/border-beam';
 import { cn, formatDate, formatMoney, formatVotes, yearOf } from '@/lib/utils';
@@ -257,11 +257,9 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
       </header>
 
       {/* ------------------------------------------------ Section bar (sticks under the header) */}
-      <div className="sticky top-[68px] z-20 mx-auto max-w-[1400px] px-5 py-3 sm:top-[76px] sm:px-8 lg:px-12">
-        <div className="inline-block max-w-full rounded-full bg-paper/80 backdrop-blur-xl">
-          <Chapters value={chapter} onChange={(c) => jump(c)} options={sections} />
-        </div>
-      </div>
+      <SectionBar>
+        <Chapters value={chapter} onChange={(c) => jump(c)} options={sections} />
+      </SectionBar>
 
       {/* ------------------------------------------------ The film, top to bottom */}
       <div className="mx-auto max-w-[1400px] space-y-20 px-5 pb-24 pt-6 sm:px-8 lg:px-12">
@@ -298,7 +296,7 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
                 </Go>
               )}
             </div>
-            <div id="film-trailer" className="scroll-mt-40">
+            <div id="film-trailer" className="scroll-mt-44">
               {trailer ? (
                 <Trailer video={trailer} title={m.title} />
               ) : (
@@ -413,7 +411,7 @@ function Sec({
   children: ReactNode;
 }) {
   return (
-    <section id={`film-${id}`} data-film-section={id} className="scroll-mt-40" aria-labelledby={`film-${id}-h`}>
+    <section id={`film-${id}`} data-film-section={id} className="scroll-mt-44" aria-labelledby={`film-${id}-h`}>
       <div className="mb-7 flex items-end gap-4">
         <div>
           <p className="t-mono text-dim">{label}</p>

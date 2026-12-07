@@ -13,15 +13,19 @@ import { regionName } from '@/config/regions';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
 import { Go, go, isTyping, useRoomActive } from '@/components/shell/nav';
-import { Credit } from '@/components/shell/Credit';
-import { STATIONS } from '@/components/shell/stations';
+import { Footer } from '@/components/shell/Footer';
+import { STATION, type StationId } from '@/components/shell/stations';
+import { TOOL_INFO } from '@/components/shell/tool-info';
+import { ToolDemo } from '@/components/shell/tool-demos';
+import { Spotlight } from '@/components/ui/spotlight';
 import { STATION_ICON } from '@/components/shell/icons';
 import { ErrorNote, Pic, ReelSkeleton, Seg } from '@/components/ui/kit';
 import { PosterReel, Reel } from '@/components/ui/Poster';
 import { Marquee } from '@/components/ui/marquee';
-import { MOOD_ICON, moodVars } from '@/components/ui/mood';
+import { MOOD_ICON, MoodStack, moodVars } from '@/components/ui/mood';
+import { useMoodFilms } from '@/lib/mood-films';
+import { useInView } from '@/lib/hooks';
 import { InView } from '@/components/ui/in-view';
-import { BorderBeam } from '@/components/ui/border-beam';
 import { cn, formatDate, yearOf } from '@/lib/utils';
 
 const RISE = {
@@ -589,8 +593,13 @@ function ComingSoon() {
  */
 function MoodCards() {
   const [open, setOpen] = useState(0);
+  // Fetch the mood films only when the section is about to scroll into view.
+  const [near, setNear] = useState(false);
+  const watch = useInView<HTMLDivElement>(() => setNear(true), !near);
+  const films = useMoodFilms(near, 3);
   return (
     <Rise>
+      <div ref={watch} aria-hidden />
       <Head label="Moods" title="How do you want to feel?" aside="Twelve moods. Point at one to open it, press to see the films." href="/recommend/mood" link="All moods" />
 
       {/* Desktop: the dial */}
@@ -598,6 +607,7 @@ function MoodCards() {
         {MOODS.map((m, i) => {
           const Icon = MOOD_ICON[m.id] ?? Sparkles;
           const on = open === i;
+          const posters = films[m.id] ?? [];
           return (
             <li
               key={m.id}
@@ -614,6 +624,19 @@ function MoodCards() {
                 aria-label={`${m.label}: ${m.blurb}`}
                 className="mood-wash group absolute inset-0 block outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
               >
+                {/* folded: the mood's best-known film, dimmed, behind the spine */}
+                {posters[0] && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'absolute inset-0 transition-opacity duration-500',
+                      on ? 'opacity-0' : 'opacity-35 grayscale group-hover:opacity-55 group-hover:grayscale-0',
+                    )}
+                  >
+                    <Pic path={posters[0].poster_path} kind="poster" alt="" sizes="140px" />
+                    <span className="absolute inset-0 bg-gradient-to-b from-island/30 via-island/75 to-island" />
+                  </span>
+                )}
                 {/* glow that only shows on the open panel */}
                 <span
                   aria-hidden
@@ -627,10 +650,32 @@ function MoodCards() {
                   aria-hidden
                   className={cn(
                     't-display pointer-events-none absolute -bottom-6 right-4 text-[11rem] leading-none text-ink/[0.06] transition-opacity duration-300',
-                    on ? 'opacity-100' : 'opacity-0',
+                    on && !posters.length ? 'opacity-100' : 'opacity-0',
                   )}
                 >
                   {String(i + 1).padStart(2, '0')}
+                </span>
+
+                {/* open: three films that fit this mood, fanned out */}
+                <span
+                  aria-hidden
+                  className={cn(
+                    'absolute inset-y-7 right-6 flex w-[44%] items-center justify-center transition duration-500 ease-expo',
+                    on ? 'translate-x-0 opacity-100 delay-150' : 'translate-x-6 opacity-0',
+                  )}
+                >
+                  {posters.slice(0, 3).map((f, k) => (
+                    <span
+                      key={f.id}
+                      className="absolute aspect-[2/3] w-[44%] overflow-hidden rounded-xl shadow-[0_24px_50px_-18px_rgba(0,0,0,0.95)] ring-1 ring-white/15 transition-transform duration-500 ease-expo group-hover:scale-[1.04]"
+                      style={{
+                        transform: `translateX(${(k - 1) * 64}%) translateY(${k === 1 ? -5 : 5}%) rotate(${(k - 1) * 7}deg)`,
+                        zIndex: k === 1 ? 2 : 1,
+                      }}
+                    >
+                      <Pic path={f.poster_path} kind="poster" alt="" sizes="150px" title={f.title} />
+                    </span>
+                  ))}
                 </span>
 
                 {/* folded: icon on top, name running down the spine */}
@@ -649,7 +694,7 @@ function MoodCards() {
                 {/* open: the full card */}
                 <span
                   className={cn(
-                    'absolute inset-0 flex w-[min(100%,460px)] min-w-[320px] flex-col justify-between p-7 transition duration-500 ease-expo',
+                    'absolute inset-0 flex w-[56%] min-w-[300px] flex-col justify-between p-7 transition duration-500 ease-expo',
                     on ? 'translate-y-0 opacity-100 delay-100' : 'pointer-events-none translate-y-3 opacity-0',
                   )}
                 >
@@ -687,14 +732,18 @@ function MoodCards() {
       <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:hidden">
         {MOODS.map((m) => {
           const Icon = MOOD_ICON[m.id] ?? Sparkles;
+          const posters = films[m.id] ?? [];
           return (
             <li key={m.id} style={moodVars(m)} className="w-[210px] shrink-0 snap-start">
               <Go
                 href={`/recommend/mood?m=${m.id}`}
                 className="mood-wash flex h-[230px] flex-col justify-between rounded-3xl border border-line p-5"
               >
-                <span className="mood-solid grid h-11 w-11 place-items-center rounded-2xl">
-                  <Icon className="h-5 w-5" aria-hidden />
+                <span className="flex items-start justify-between">
+                  <span className="mood-solid grid h-11 w-11 place-items-center rounded-2xl">
+                    <Icon className="h-5 w-5" aria-hidden />
+                  </span>
+                  <MoodStack films={posters} />
                 </span>
                 <span>
                   <span className="t-display mood-text block pb-0.5 text-2xl">{m.label}</span>
@@ -733,32 +782,165 @@ function GenreReel({ genre }: { genre: number }) {
 }
 
 /** A strip of the other tools, each with an animated border on hover. */
+const QUICK: StationId[] = ['swipe', 'together', 'blender', 'timefit', 'dice', 'decades'];
+
+/**
+ * Six tools as a list with a live preview: point at one (or focus it) and the card beside
+ * it shows what the tool gives you, the three steps, and how long it takes.
+ * On a phone there is no preview; each row carries its own one-line pitch instead.
+ */
 function ToolStrip() {
-  const tools = STATIONS.filter((s) => ['swipe', 'together', 'blender', 'timefit', 'dice', 'decades'].includes(s.id));
+  const [at, setAt] = useState(0);
+  const id = QUICK[at];
+  const s = STATION[id];
+  const info = TOOL_INFO[id];
+  const Icon = STATION_ICON[id];
+  // Posters for the moving demos: the all-time list, already loaded for the row above.
+  const { list: films } = useChannel('top');
+  // Until you point at one, the preview walks through the tools by itself.
+  const [touched, setTouched] = useState(false);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (touched || reduced) return;
+    const t = setInterval(() => setAt((v) => (v + 1) % QUICK.length), 5200);
+    return () => clearInterval(t);
+  }, [touched, reduced]);
+  const choose = (i: number) => {
+    setTouched(true);
+    setAt(i);
+  };
+
   return (
     <Rise>
-      <Head label="Tools" title="More ways to choose" href="/recommend" link="All fourteen" />
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {tools.map((s) => {
-          const Icon = STATION_ICON[s.id];
-          return (
-            <li key={s.id}>
-              <Go href={s.path} className="panel group relative flex h-full items-center gap-4 overflow-hidden p-4 transition hover:bg-ink/[0.04] sm:p-5">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-line bg-ink/[0.06] text-ink transition group-hover:bg-ink group-hover:text-paper">
-                  <Icon className="h-5 w-5" aria-hidden />
-                </span>
-                <span className="min-w-0">
-                  <span className="t-display block text-lg">{s.name}</span>
-                  <span className="block truncate text-[13px] text-dim">{s.place}</span>
-                </span>
-                <span className="opacity-0 transition-opacity duration-300 group-hover:opacity-100">
-                  <BorderBeam size={70} duration={5} colorFrom="#ffffff" colorTo="#6e6e74" />
-                </span>
-              </Go>
-            </li>
-          );
-        })}
-      </ul>
+      <Head
+        label="Tools"
+        title="More ways to choose"
+        aside="Six quick ones. Point at a tool and watch how it works."
+        href="/recommend"
+        link="All fourteen"
+      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <ul className="overflow-hidden rounded-3xl border border-line bg-island">
+          {QUICK.map((tid, i) => {
+            const t = STATION[tid];
+            const TIcon = STATION_ICON[tid];
+            const on = i === at;
+            return (
+              <li key={tid} className="border-b border-line last:border-0">
+                <Go
+                  href={t.path}
+                  onMouseEnter={() => choose(i)}
+                  onFocus={() => choose(i)}
+                  className="group relative flex items-center gap-4 px-4 py-4 outline-hidden sm:px-5"
+                >
+                  {on && (
+                    <motion.span
+                      layoutId="tool-here"
+                      className="absolute inset-0 bg-ink/[0.06]"
+                      transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+                    />
+                  )}
+                  {on && !touched && !reduced && (
+                    <motion.span
+                      key={`run-${at}`}
+                      aria-hidden
+                      className="absolute bottom-0 left-0 h-px bg-ink"
+                      initial={{ width: 0 }}
+                      animate={{ width: '100%' }}
+                      transition={{ duration: 5.2, ease: 'linear' }}
+                    />
+                  )}
+                  <span className="relative w-6 shrink-0 font-mono text-[11px] tabular-nums text-dim">
+                    {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <span
+                    className={cn(
+                      'relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl border transition duration-300',
+                      on ? 'border-transparent bg-ink text-paper' : 'border-line bg-ink/[0.04] text-ink',
+                    )}
+                  >
+                    <TIcon className="h-5 w-5" aria-hidden />
+                  </span>
+                  <span className="relative min-w-0 flex-1">
+                    <span className="t-display block text-xl">{t.name}</span>
+                    <span className="mt-0.5 block text-[13px] leading-snug text-dim lg:truncate">
+                      <span className="lg:hidden">{TOOL_INFO[tid].pitch}</span>
+                      <span className="hidden lg:inline">When {TOOL_INFO[tid].when}</span>
+                    </span>
+                  </span>
+                  <ArrowUpRight
+                    className={cn(
+                      'relative h-5 w-5 shrink-0 transition duration-300',
+                      on ? 'translate-x-0 text-ink opacity-100' : '-translate-x-1 text-dim opacity-40',
+                    )}
+                    aria-hidden
+                  />
+                </Go>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* preview of the tool under the pointer: what it is on the left, a moving demo on the right */}
+        <div
+          className="panel group/preview relative hidden min-h-[480px] overflow-hidden rounded-3xl lg:block"
+          aria-live="polite"
+          onMouseEnter={() => setTouched(true)}
+        >
+          <Spotlight className="from-white/15 via-white/5 to-transparent blur-3xl" size={420} />
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={id}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="relative grid h-full min-h-[480px] grid-cols-[minmax(0,1fr)_minmax(0,0.82fr)]"
+            >
+              <div className="flex flex-col p-8">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-ink text-paper">
+                    <Icon className="h-6 w-6" aria-hidden />
+                  </span>
+                  <span className="t-mono rounded-full border border-line px-3 py-1.5 text-dim">{info.time}</span>
+                </div>
+                <h3 className="t-display mt-7 text-[clamp(2rem,3.2vw,2.9rem)] leading-none tracking-[-0.04em]">
+                  {s.name}
+                </h3>
+                <p className="mt-3 text-[15.5px] leading-relaxed text-ink/75">{info.pitch}</p>
+
+                <ol className="relative mt-6 space-y-3">
+                  <span className="absolute bottom-3 left-[13px] top-3 w-px bg-line" aria-hidden />
+                  {info.steps.map((step, k) => (
+                    <motion.li
+                      key={step}
+                      initial={{ opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ delay: 0.12 + k * 0.08, duration: 0.35 }}
+                      className="relative flex items-center gap-4"
+                    >
+                      <span className="relative z-10 grid h-[27px] w-[27px] shrink-0 place-items-center rounded-full border border-line bg-island font-mono text-[11px] text-dim">
+                        {k + 1}
+                      </span>
+                      <span className="text-[14.5px]">{step}</span>
+                    </motion.li>
+                  ))}
+                </ol>
+
+                <Go href={s.path} className="btn-solid mt-auto self-start">
+                  Open {s.name} <ArrowRight className="h-4 w-4" aria-hidden />
+                </Go>
+              </div>
+
+              {/* the stage: a moving picture of the tool, with real posters */}
+              <div className="tool-stage relative flex items-center justify-center border-l border-line p-6">
+                <span className="t-mono absolute left-5 top-5 text-dim">How it works</span>
+                <ToolDemo id={id} films={films} />
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
     </Rise>
   );
 }
@@ -787,7 +969,7 @@ export function Tonight() {
         {HOME_GENRE_ROWS.map((g) => (
           <GenreReel key={g} genre={g} />
         ))}
-        <Credit className="pt-6 text-center" />
+        <Footer />
       </div>
     </section>
   );

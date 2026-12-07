@@ -10,11 +10,11 @@ import {
   type ReactNode,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertTriangle, Inbox, KeyRound, RotateCcw, Star, X } from 'lucide-react';
+import { AlertTriangle, Inbox, KeyRound, RotateCcw, Star, UserRound, X } from 'lucide-react';
 import { TMDB_IMAGE_BASE, sizeFor, type ImageKind } from '@/lib/tmdb/images';
 import { ApiError } from '@/lib/tmdb/browser';
 import { cn } from '@/lib/utils';
-import { Credit } from '@/components/shell/Credit';
+import { Footer } from '@/components/shell/Footer';
 import { Go } from '@/components/shell/nav';
 import { STATION_ICON } from '@/components/shell/icons';
 import { STATIONS, type StationId } from '@/components/shell/stations';
@@ -32,7 +32,7 @@ interface PicProps {
   sizes?: string;
   priority?: boolean;
   className?: string;
-  /** Printed on the hatched placeholder when there is no artwork. */
+  /** Printed on the placeholder when there is no artwork. */
   title?: string;
 }
 
@@ -60,19 +60,25 @@ export function Pic({
   useEffect(() => setFailed(false), [path]);
 
   if (!path || failed) {
+    // No artwork, or it failed to load: the CineSphere mark on charcoal, with the title.
     return (
       <div
         role={alt ? 'img' : undefined}
         aria-label={alt || undefined}
         aria-hidden={alt ? undefined : true}
-        className={cn('hatch flex items-end p-2.5', fill && 'absolute inset-0', className)}
+        className={cn('no-art', fill && 'absolute inset-0', className)}
         style={fill ? undefined : { width, height }}
       >
-        {title && (
-          <span className="t-display line-clamp-4 text-[clamp(0.85rem,1.4vw,1.15rem)] leading-tight text-ink/40">
-            {title}
+        {kind === 'profile' ? (
+          <UserRound className="no-art-mark text-ink/25" strokeWidth={1.25} aria-hidden />
+        ) : (
+          <span className="no-art-mark relative block rounded-full bg-ink/15" aria-hidden>
+            <span className="absolute left-[24%] top-[32%] h-[44%] w-[44%] rounded-full border-[1.5px] border-paper/70" />
+            <span className="absolute right-[20%] top-[20%] h-[17%] w-[17%] rounded-full bg-paper/70" />
           </span>
         )}
+        {title && <span className="no-art-title">{title}</span>}
+        {kind !== 'profile' && <span className="no-art-brand">CineSphere</span>}
       </div>
     );
   }
@@ -610,7 +616,7 @@ export function Room({
           <span className="room-rule mt-8 block h-px sm:mt-10" aria-hidden />
         </header>
         {children}
-        <Credit className="mt-16 text-center" />
+        <Footer />
       </div>
     </section>
   );

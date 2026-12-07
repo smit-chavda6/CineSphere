@@ -73,6 +73,20 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
   const [sheet, setSheet] = useState(false);
   // Desktop: the filter panel can be folded away to give the posters the full width.
   const [side, setSide] = useState(true);
+  // True once the command bar has reached its resting place under the navbar.
+  const mark = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = mark.current;
+    const root = el?.closest('section');
+    if (!el || !root) return;
+    const io = new IntersectionObserver(
+      ([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < 200),
+      { root, rootMargin: '-84px 0px 0px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const debounced = useDebounced(filters, 300);
   const debouncedTime = useDebounced(time, 300);
   const lastWritten = useRef(spString ?? '');
@@ -163,8 +177,24 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
       }
     >
       {/* Command bar: it stays under the navbar while the results scroll. */}
-      <div className="sticky top-[76px] z-20 -mx-1 mb-6 sm:top-[84px]">
-        <div className="navbar flex items-center gap-2 rounded-2xl p-2">
+      {/* The scroller has 96px of top padding and sticky offsets are measured inside it, so these are 76px and 84px on screen. */}
+      <div ref={mark} aria-hidden />
+      <div className="sticky -top-5 z-20 -mx-1 mb-6 sm:-top-3">
+        {/* Once stuck, a solid cover runs from the top of the screen to just under the bar,
+            so posters pass behind it instead of showing through the glass. */}
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute -inset-x-3 -bottom-6 -top-40 bg-gradient-to-b from-paper from-[86%] to-transparent transition-opacity duration-300 sm:-inset-x-7 lg:-inset-x-11',
+            stuck ? 'opacity-100' : 'opacity-0',
+          )}
+        />
+        <div
+          className={cn(
+            'navbar relative flex items-center gap-2 rounded-2xl p-2 transition-colors duration-300',
+            stuck && 'bg-island',
+          )}
+        >
           <button
             type="button"
             onClick={() => (window.matchMedia('(min-width: 1024px)').matches ? setSide((v) => !v) : setSheet(true))}
@@ -242,7 +272,7 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
       <div className={cn('lg:grid lg:gap-10', side && 'lg:grid-cols-[320px_minmax(0,1fr)]')}>
         {side && (
           <aside aria-label="Filters" className="room-in hidden lg:block">
-            <div className="panel no-scrollbar sticky top-[160px] max-h-[calc(100vh-184px)] overflow-y-auto rounded-3xl px-4">
+            <div className="panel no-scrollbar sticky top-16 max-h-[calc(100vh-184px)] overflow-y-auto rounded-3xl px-4">
               {panel}
             </div>
           </aside>

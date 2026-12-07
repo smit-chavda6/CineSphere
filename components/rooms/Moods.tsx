@@ -10,9 +10,10 @@ import { parseDuration } from '@/lib/recommend/time';
 import { fetchDiscover } from '@/lib/recommend/pipeline';
 import { excludedIds, useLibrary } from '@/store/library';
 import { go, useRoomActive } from '@/components/shell/nav';
-import { Check, Sparkles } from 'lucide-react';
-import { EmptyNote, ErrorNote, GridSkeleton, Picker, Room } from '@/components/ui/kit';
-import { MOOD_ICON, moodVars } from '@/components/ui/mood';
+import { Sparkles } from 'lucide-react';
+import { EmptyNote, ErrorNote, GridSkeleton, Pic, Picker, Room } from '@/components/ui/kit';
+import { MOOD_ICON, MoodStack, moodVars } from '@/components/ui/mood';
+import { useMoodFilms } from '@/lib/mood-films';
 import { PosterGrid } from '@/components/ui/Poster';
 import { cn } from '@/lib/utils';
 import { useFocus } from '@/lib/hooks';
@@ -124,6 +125,7 @@ export function Moods() {
     },
   });
   const MoodIcon = (mood && MOOD_ICON[mood.id]) || Sparkles;
+  const films = useMoodFilms(active, 5);
   const exclude = excludedIds(lib);
   const movies = (results.data ?? []).filter((m: MovieSummary) => !exclude.has(m.id)).slice(0, 36);
 
@@ -145,7 +147,7 @@ export function Moods() {
                 aria-pressed={on}
                 onClick={() => setMoodId(on ? null : m.id)}
                 className={cn(
-                  'mood-wash group relative flex h-full min-h-[132px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-line p-4 text-left transition duration-300 ease-expo hover:-translate-y-1',
+                  'mood-wash group relative flex h-full min-h-[150px] w-full flex-col justify-between overflow-hidden rounded-2xl border border-line p-4 text-left transition duration-300 ease-expo hover:-translate-y-1',
                   on ? 'mood-ring' : mood && 'opacity-60 hover:opacity-100',
                 )}
               >
@@ -158,11 +160,7 @@ export function Moods() {
                   >
                     <Icon className="h-5 w-5" aria-hidden />
                   </span>
-                  {on && (
-                    <span className="mood-solid grid h-6 w-6 place-items-center rounded-full">
-                      <Check className="h-3.5 w-3.5" aria-hidden />
-                    </span>
-                  )}
+                  <MoodStack films={films[m.id] ?? []} />
                 </span>
                 <span className="mt-4 block">
                   <span className={cn('t-display block text-xl', on && 'mood-text pb-0.5')}>{m.label}</span>
@@ -214,6 +212,17 @@ export function Moods() {
                   {mood.blurb}
                 </p>
               </div>
+              <ul className="hidden items-center -space-x-5 pr-2 md:flex" aria-hidden>
+                {(films[mood.id] ?? []).map((f, k) => (
+                  <li
+                    key={f.id}
+                    className="relative aspect-[2/3] w-[68px] overflow-hidden rounded-xl shadow-[0_18px_40px_-16px_rgba(0,0,0,0.95)] ring-1 ring-white/15 transition-transform duration-300 hover:z-10 hover:-translate-y-1.5"
+                    style={{ transform: `rotate(${(k - 2) * 4}deg)` }}
+                  >
+                    <Pic path={f.poster_path} kind="poster" alt="" sizes="70px" title={f.title} />
+                  </li>
+                ))}
+              </ul>
               <button type="button" className="btn btn-sm" onClick={() => setMoodId(null)}>
                 Change mood
               </button>

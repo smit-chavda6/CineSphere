@@ -10,8 +10,8 @@ A movie recommendation website covering films from the silent era to upcoming re
 - **Recommendation tools**: For You, Mood picker, Because You Liked (taste blender), Swipe mode, Time fit, Watch together, Hidden gems, Decade time machine, Surprise me, Marathon planner, Upcoming calendar.
 - **Library**: watchlist, seen, rated, not interested, custom lists, sort/filter, JSON export/import, and stats (hours watched, top genres/decades/directors). Everything is stored in `localStorage`, with every read and write wrapped in try/catch.
 - **Design: "Projector".** A premium, minimal dark interface in black and charcoal (light theme in Settings). The background is an interactive dot-field canvas that lights up under the pointer, and the navbar is one floating capsule with a Tools panel. Some pieces come from component libraries:
-  - **Magic UI**: magic cards on the tools screen, border beam, marquee, poster lens.
-  - **Motion Primitives**: text effects, in-view reveals, animated groups, poster tilt and spotlight.
+  - **Magic UI**: border beam, marquee, poster lens.
+  - **Motion Primitives**: text effects, in-view reveals, poster tilt and spotlight.
   - Everything else (navbar, backdrop canvas, loader, hero arc, mood dial) is written for this project.
   - One persistent stage: every URL works and can be shared, screens load lazily and stay mounted so filters and scroll survive. `M` opens all tools, `Shift + arrows` move between screens, `/` or Ctrl/⌘+K searches, `?` lists every shortcut.
   - A film, person or franchise opens on top of the current screen, split into sections (keys 1–5). Walking film → actor → film builds a trail you can step back along.
