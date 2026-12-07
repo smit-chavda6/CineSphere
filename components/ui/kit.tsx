@@ -9,12 +9,16 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, Compass, KeyRound, RotateCcw, Star, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { AlertTriangle, Inbox, KeyRound, RotateCcw, Star, X } from 'lucide-react';
 import { TMDB_IMAGE_BASE, sizeFor, type ImageKind } from '@/lib/tmdb/images';
 import { ApiError } from '@/lib/tmdb/browser';
 import { cn } from '@/lib/utils';
-import { Credit } from '@/components/atlas/Credit';
+import { Credit } from '@/components/shell/Credit';
+import { Go } from '@/components/shell/nav';
+import { STATION_ICON } from '@/components/shell/icons';
+import { STATIONS, type StationId } from '@/components/shell/stations';
+import { TextEffect } from '@/components/ui/text-effect';
 
 /* ---------------------------------------------------------------- Pic */
 
@@ -65,7 +69,7 @@ export function Pic({
         style={fill ? undefined : { width, height }}
       >
         {title && (
-          <span className="t-display line-clamp-4 text-[clamp(0.9rem,1.6vw,1.3rem)] leading-[0.95] text-ink/45">
+          <span className="t-display line-clamp-4 text-[clamp(0.85rem,1.4vw,1.15rem)] leading-tight text-ink/40">
             {title}
           </span>
         )}
@@ -136,7 +140,7 @@ export function Stars({
           <Star
             className={cn(
               'h-5 w-5 transition',
-              n <= shown ? 'fill-accent text-accent' : 'text-ink/30',
+              n <= shown ? 'fill-gold text-gold drop-shadow-[0_0_6px_var(--glow)]' : 'text-ink/25',
             )}
             aria-hidden
           />
@@ -167,7 +171,7 @@ export function Seg<T extends string>({
       role="tablist"
       aria-label={label}
       className={cn(
-        'no-scrollbar inline-flex max-w-full overflow-x-auto rounded-[3px] border border-ink/30',
+        'no-scrollbar inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-line bg-ink/[0.04] p-1',
         className,
       )}
     >
@@ -179,13 +183,20 @@ export function Seg<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            't-mono min-h-[36px] shrink-0 whitespace-nowrap border-l border-ink/20 px-3.5 transition first:border-l-0',
-            value === o.value ? 'bg-ink text-paper' : 'text-ink/70 hover:bg-ink/10 hover:text-ink',
+            'min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition',
+            value === o.value
+              ? 'bg-ink text-paper shadow-sm'
+              : 'text-dim hover:bg-ink/[0.07] hover:text-ink',
           )}
         >
           {o.label}
           {o.count !== undefined && (
-            <span className={cn('ml-1.5', value === o.value ? 'text-paper/60' : 'text-accent')}>
+            <span
+              className={cn(
+                'ml-1.5 font-mono text-[11px]',
+                value === o.value ? 'text-paper/60' : 'text-accent',
+              )}
+            >
               {o.count}
             </span>
           )}
@@ -232,7 +243,7 @@ export function Sheet({
       {open && (
         <div className="fixed inset-0 z-[80]">
           <motion.div
-            className="absolute inset-0 bg-ink/40"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -248,7 +259,7 @@ export function Sheet({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', damping: 34, stiffness: 320 }}
-            className="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto rounded-t-[10px] border-t border-ink bg-island p-5 pb-10 focus:outline-none"
+            className="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto rounded-t-3xl border-t border-line bg-island p-5 pb-10 focus:outline-hidden"
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="t-display text-3xl">{title}</h2>
@@ -269,16 +280,9 @@ export function Sheet({
   );
 }
 
-/* ---------------------------------------------------------------- Cartouche frame */
+/* ---------------------------------------------------------------- Frame */
 
-const GEMS: CSSProperties[] = [
-  { left: 0, top: 0 },
-  { left: '100%', top: 0 },
-  { left: 0, top: '100%' },
-  { left: '100%', top: '100%' },
-];
-
-/** The map's title-block frame: a double rule with a diamond at each corner. Used across the site. */
+/** A raised surface. `glass` floats it over content with a blur; `inner` styles the padding box. */
 export function Frame({
   children,
   className,
@@ -294,39 +298,21 @@ export function Frame({
   as?: 'div' | 'header' | 'section' | 'aside';
 } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
   return (
-    <Tag className={cn('cartouche', glass && 'cartouche-glass', className)} {...rest}>
-      {GEMS.map((p, i) => (
-        <span key={i} className="cartouche-gem" style={p} aria-hidden />
-      ))}
-      <div className={cn('cartouche-inner', inner)}>{children}</div>
+    <Tag className={cn('min-w-0', glass ? 'hud' : 'panel', className)} {...rest}>
+      <div className={cn('h-full', inner)}>{children}</div>
     </Tag>
   );
 }
 
-/** The striped scale bar from the map cartouche, as a small ornament. */
-export function ScaleBar({
-  label = 'Scale · 1 : 24 fps',
-  className,
-}: {
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <div className={cn('w-36', className)} aria-hidden>
-      <div className="cartouche-scale">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <span key={i} />
-        ))}
-      </div>
-      <p className="mt-1 font-mono text-[9.5px] uppercase tracking-[0.18em] text-dim">{label}</p>
-    </div>
-  );
+/** Kept for compatibility with older screens; the ornament is no longer drawn. */
+export function ScaleBar(_props: { label?: string; className?: string }) {
+  return null;
 }
 
 /* ---------------------------------------------------------------- States */
 
 export const GRID =
-  'grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]';
+  'grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-4 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(172px,1fr))]';
 
 export function GridSkeleton({ count = 12 }: { count?: number }) {
   return (
@@ -368,7 +354,7 @@ export function ErrorNote({
     <div
       role="alert"
       className={cn(
-        'panel flex flex-col items-start gap-4 border-danger/50 p-6 sm:flex-row sm:items-center',
+        'panel flex flex-col items-start gap-4 border-danger/40 bg-danger/[0.06] p-6 sm:flex-row sm:items-center',
         className,
       )}
     >
@@ -393,21 +379,28 @@ export function EmptyNote({
   className?: string;
 }) {
   return (
-    <Frame
-      className={cn('mx-auto max-w-2xl', className)}
-      inner="flex flex-col items-center gap-2 px-6 py-10 text-center"
+    <div
+      className={cn(
+        'mx-auto flex max-w-2xl flex-col items-center gap-3 rounded-3xl border border-dashed border-ink/15 px-6 py-14 text-center',
+        className,
+      )}
     >
-      <Compass className="h-6 w-6 text-accent" aria-hidden />
-      <p className="t-display text-3xl">{title}</p>
+      <span className="relative grid h-14 w-14 place-items-center" aria-hidden>
+        <span className="absolute inset-0 animate-[spin_14s_linear_infinite] rounded-full border border-dashed border-ink/25" />
+        <Inbox className="h-5 w-5 text-dim" />
+      </span>
+      <p className="t-display mt-1 text-2xl">{title}</p>
       {children && <div className="max-w-md text-[15px] text-dim">{children}</div>}
-    </Frame>
+    </div>
   );
 }
 
 export function SetupNote({ className }: { className?: string }) {
   return (
     <Frame as="section" className={cn('max-w-xl', className)} inner="p-6" aria-labelledby="setup">
-      <KeyRound className="h-6 w-6 text-accent" aria-hidden />
+      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-accent/10 text-accent">
+        <KeyRound className="h-5 w-5" aria-hidden />
+      </span>
       <h2 id="setup" className="t-display mt-3 text-3xl">
         Connect the movie database
       </h2>
@@ -425,11 +418,11 @@ export function SetupNote({ className }: { className?: string }) {
         </li>
         <li>
           2. Add{' '}
-          <code className="bg-ink/10 px-1.5 py-0.5 font-mono text-[12px] text-ink">
+          <code className="rounded-md bg-ink/10 px-1.5 py-0.5 font-mono text-[12px] text-ink">
             TMDB_API_KEY=…
           </code>{' '}
           to{' '}
-          <code className="bg-ink/10 px-1.5 py-0.5 font-mono text-[12px] text-ink">.env.local</code>
+          <code className="rounded-md bg-ink/10 px-1.5 py-0.5 font-mono text-[12px] text-ink">.env.local</code>
         </li>
         <li>3. Restart the dev server. The key never leaves the server.</li>
       </ol>
@@ -454,7 +447,7 @@ export function Picker({
 }) {
   return (
     <label className="block min-w-0">
-      <span className="t-mono text-dim">{label}</span>
+      <span className="mb-1.5 block text-[13px] text-dim">{label}</span>
       <select className="field" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{any}</option>
         {options.map(([v, l]) => (
@@ -496,9 +489,9 @@ export function RangeSlider({
         </span>
       </div>
       <div className="range-dual">
-        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-ink/30" />
+        <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink/10" />
         <div
-          className="absolute top-1/2 h-[3px] -translate-y-1/2 bg-accent"
+          className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-accent shadow-[0_0_12px_var(--glow)]"
           style={{ left: `${pct(lo)}%`, right: `${100 - pct(hi)}%` }}
         />
         <input
@@ -569,35 +562,61 @@ export function Room({
     };
   }, []);
 
+  const [name, tagline] = mark.split(' · ');
+  const Icon = STATION_ICON[STATIONS.find((x) => x.name === name)?.id as StationId];
+
   return (
     <section
       ref={ref}
       className={cn(
-        'fade-top absolute inset-0 overflow-y-auto overscroll-contain px-7 pb-28 pt-[5.5rem] sm:px-10 lg:px-16',
+        'fade-top absolute inset-0 overflow-y-auto overscroll-contain px-4 pb-36 pt-24 md:pb-16 sm:px-8 lg:px-12',
         className,
       )}
     >
-      <Frame
-        as="header"
-        className="mb-6 sm:mb-8"
-        inner="flex flex-wrap items-end justify-between gap-x-8 gap-y-3 px-5 py-4 sm:gap-y-4 sm:px-8 sm:py-6"
-      >
-        <div className="min-w-0">
-          <p className="t-mono text-accent">{mark}</p>
-          <h1 className="t-display mt-2 text-balance text-[clamp(2.5rem,5.8vw,5.2rem)]">{title}</h1>
-          {lede && (
-            <p className="t-place mt-2 max-w-2xl text-[clamp(1.05rem,1.6vw,1.35rem)] leading-snug text-dim">
-              {lede}
+      <div className="mx-auto w-full max-w-[1480px]">
+        {/* Masthead: where you are, what it is called, what it does. */}
+        <header className="mb-9 sm:mb-12">
+          <div className="flex items-center gap-3">
+            <Go
+              href="/recommend"
+              aria-label="All tools"
+              title="All tools"
+              className="group grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-ink/[0.03] text-ink transition duration-300 hover:border-transparent hover:bg-ink hover:text-paper"
+            >
+              {Icon ? <Icon className="h-[18px] w-[18px]" aria-hidden /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
+            </Go>
+            <p className="t-mono flex min-w-0 items-center gap-2.5 text-[10.5px] tracking-[0.22em] text-dim">
+              <span className="text-ink">{name}</span>
+              {tagline && (
+                <>
+                  <span className="h-px w-6 shrink-0 bg-ink/30" aria-hidden />
+                  <span className="truncate">{tagline}</span>
+                </>
+              )}
             </p>
-          )}
-        </div>
-        <div className="flex flex-col items-start gap-4 sm:items-end">
-          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
-          <ScaleBar className="hidden md:block" />
-        </div>
-      </Frame>
-      {children}
-      <Credit className="mt-14 text-center" />
+          </div>
+          <div className="mt-6 grid gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-end">
+            <h1 className="t-display text-balance text-[clamp(2.5rem,6.4vw,5.6rem)] leading-[0.95] tracking-[-0.045em]">
+              {typeof title === 'string' ? (
+                <TextEffect as="span" per="word" preset="fade-in-blur" speedReveal={1.6}>
+                  {title}
+                </TextEffect>
+              ) : (
+                title
+              )}
+            </h1>
+            {(lede || actions) && (
+              <div className="lg:pb-2">
+                {lede && <p className="max-w-xl text-[clamp(1rem,1.3vw,1.12rem)] leading-relaxed text-dim">{lede}</p>}
+                {actions && <div className="mt-5 flex flex-wrap items-center gap-2">{actions}</div>}
+              </div>
+            )}
+          </div>
+          <span className="room-rule mt-8 block h-px sm:mt-10" aria-hidden />
+        </header>
+        {children}
+        <Credit className="mt-16 text-center" />
+      </div>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /** Shared tab strip for capsule chapters. Number keys jump between them. */
@@ -40,7 +40,7 @@ export function Chapters<T extends string>({
     <div
       role="tablist"
       aria-label="Chapters"
-      className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto border-b border-ink/25 px-1"
+      className="no-scrollbar inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-line bg-ink/[0.04] p-1"
     >
       {options.map((o, i) => (
         <button
@@ -50,16 +50,15 @@ export function Chapters<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            't-mono relative shrink-0 px-3 pb-3 pt-2 transition',
-            value === o.value ? 'text-ink' : 'text-dim hover:text-ink',
+            'relative min-h-[36px] shrink-0 rounded-full px-3.5 text-[13px] font-medium transition',
+            value === o.value ? 'bg-ink text-paper' : 'text-dim hover:bg-ink/[0.07] hover:text-ink',
           )}
         >
-          <span className="mr-1.5 text-accent">{i + 1}</span>
+          <span className={cn('mr-1.5 font-mono text-[11px]', value === o.value ? 'text-paper/50' : 'text-accent')}>
+            {i + 1}
+          </span>
           {o.label}
           {o.count !== undefined && <span className="ml-1.5 opacity-60">{o.count}</span>}
-          {value === o.value && (
-            <span className="absolute inset-x-2 -bottom-px h-[3px] bg-accent" aria-hidden />
-          )}
         </button>
       ))}
     </div>
@@ -80,13 +79,13 @@ export function CapsuleLayout({
     <div className="relative h-full">
       {backdrop && (
         <div
-          className="absolute inset-0 opacity-[0.22] grayscale sepia [mask-image:radial-gradient(ellipse_at_78%_18%,#000_0%,#000_25%,transparent_70%)]"
+          className="absolute inset-0 opacity-45 [mask-image:radial-gradient(ellipse_at_75%_15%,#000_0%,#000_30%,transparent_78%)]"
           aria-hidden
         >
           {backdrop}
         </div>
       )}
-      <div className="fade-top relative h-full overflow-y-auto px-8 pb-12 pt-[5.5rem] sm:px-10 lg:grid lg:grid-cols-[minmax(210px,290px)_minmax(0,1fr)] lg:gap-12 lg:overflow-hidden lg:px-16 lg:pb-10">
+      <div className="fade-top relative mx-auto h-full max-w-[1480px] overflow-y-auto px-5 pb-12 pt-24 sm:px-8 lg:grid lg:grid-cols-[minmax(210px,290px)_minmax(0,1fr)] lg:gap-12 lg:overflow-hidden lg:px-12 lg:pb-10">
         <aside className="no-scrollbar lg:min-h-0 lg:overflow-y-auto lg:pb-2">{side}</aside>
         <div className="mt-6 min-w-0 lg:mt-0 lg:flex lg:min-h-0 lg:flex-col">{children}</div>
       </div>
@@ -104,5 +103,88 @@ export function CapsuleSkeleton() {
         <div className="skeleton h-40 w-full max-w-3xl" />
       </div>
     </CapsuleLayout>
+  );
+}
+
+/**
+ * A capsule as one scrolling page: which section is on screen, and a way to jump to one.
+ * Mark each section with <Sec id="…">; put `scroller` on the element that scrolls.
+ */
+export function useSections<T extends string>(first: T, ready: boolean, key: unknown) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const [section, setSection] = useState<T>(first);
+  const jump = useCallback((s: T) => {
+    setSection(s);
+    scroller.current?.querySelector(`[data-sec="${s}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || !ready) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.filter((e) => e.isIntersecting).pop();
+        const id = hit?.target.getAttribute('data-sec') as T | null;
+        if (id) setSection(id);
+      },
+      { root, rootMargin: '-25% 0px -65% 0px' },
+    );
+    root.querySelectorAll('[data-sec]').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [ready, key]);
+  return { scroller, section, jump };
+}
+
+/** One section of a capsule page: a small label, a title, a hairline, and the content. */
+export function Sec({
+  id,
+  label,
+  title,
+  aside,
+  children,
+}: {
+  id: string;
+  label: string;
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section data-sec={id} className="scroll-mt-40" aria-label={title}>
+      <div className="mb-7 flex items-end gap-4">
+        <div>
+          <p className="t-mono text-dim">{label}</p>
+          <h2 className="t-display mt-2 text-[clamp(1.7rem,3vw,2.6rem)]">{title}</h2>
+        </div>
+        <span className="mb-2.5 h-px flex-1 bg-line" aria-hidden />
+        {aside && <span className="t-mono mb-1 text-dim">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A grid of small labelled cells (facts, stats). */
+export function Cells({ items, className }: { items: [string, ReactNode][]; className?: string }) {
+  return (
+    <dl className={cn('grid gap-px overflow-hidden rounded-2xl border border-line bg-line', className)}>
+      {items.map(([k, v]) => (
+        <div key={k} className="bg-island p-4">
+          <dt className="t-mono text-dim">{k}</dt>
+          <dd className="mt-1.5 min-w-0 text-[15px]">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Loading state for the one-page capsules. */
+export function PageSkeleton() {
+  return (
+    <div role="status" aria-label="Loading" className="mx-auto max-w-[1400px] space-y-5 px-5 pt-[22vh] sm:px-8 lg:px-12">
+      <div className="skeleton h-3 w-48" />
+      <div className="skeleton h-[clamp(3rem,7vw,6rem)] w-3/5" />
+      <div className="skeleton h-5 w-2/5" />
+      <div className="skeleton h-48 w-full max-w-3xl" />
+    </div>
   );
 }

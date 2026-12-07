@@ -29,7 +29,7 @@ export function Blender() {
 
   return (
     <Room
-      mark="Blender · because you liked…"
+      mark="Taste Blender · because you liked…"
       title="Blend your taste"
       lede="Name three to ten films you love — or pour in the ones in your pocket — and get what sits between them."
     >

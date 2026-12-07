@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
+import { motion } from 'motion/react';
 import { api } from '@/lib/tmdb/browser';
 import { G, GENRE_NAMES } from '@/config/genres';
 import { ReelSkeleton, Room } from '@/components/ui/kit';
@@ -74,6 +75,14 @@ export function TimeMachine() {
   });
   const [best, popular, ...genres] = queries;
 
+  // Keep the chosen decade in view when the ruler is wider than the screen.
+  const ruler = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ruler.current;
+    const on = el?.querySelector<HTMLElement>('[data-on]');
+    if (el && on) el.scrollTo({ left: on.offsetLeft - el.clientWidth / 2 + on.offsetWidth / 2 });
+  }, [decade]);
+
   return (
     <Room
       mark="Time Machine · any decade, any year"
@@ -82,14 +91,15 @@ export function TimeMachine() {
           The best of <span className="text-accent">{label}</span>
         </>
       }
-      lede="Slide along the ruler, or type a single year."
+      lede="Pick a decade on the dial, or type a single year."
     >
-      {/* A ruler of decades: the control is the timeline itself. */}
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+      {/* The dial: one pill per decade, and the marker slides to the one you pick. */}
+      <div className="flex flex-wrap items-center gap-3">
         <div
+          ref={ruler}
           role="radiogroup"
           aria-label="Decade"
-          className="no-scrollbar -mx-1 flex max-w-full flex-1 items-end overflow-x-auto border-b border-ink/40 px-1"
+          className="no-scrollbar flex min-w-0 max-w-full flex-1 basis-full items-center gap-0.5 overflow-x-auto rounded-full border border-line bg-ink/[0.03] p-1.5 lg:basis-0"
         >
           {DECADES.map((d) => {
             const on = !exact && decade === d;
@@ -99,40 +109,35 @@ export function TimeMachine() {
                 type="button"
                 role="radio"
                 aria-checked={on}
+                data-on={on || undefined}
                 onClick={() => {
                   setDecade(d);
                   setYear('');
                 }}
-                className="group relative flex min-w-[58px] flex-1 flex-col items-center pb-3 pt-1"
+                className={cn(
+                  'relative h-11 min-w-[62px] flex-1 rounded-full px-2 font-mono text-[13px] tabular-nums transition-colors duration-300',
+                  on ? 'text-paper' : 'text-dim hover:text-ink',
+                )}
               >
-                <span
-                  className={cn(
-                    't-display transition-all duration-300 ease-expo',
-                    on
-                      ? 'text-4xl text-accent sm:text-5xl'
-                      : 'text-2xl text-ink/35 group-hover:text-ink',
-                  )}
-                >
-                  {d === 1900 || d === 2000 ? d : `’${String(d).slice(2)}`}
-                </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    'absolute bottom-0 w-px bg-ink transition-all',
-                    on ? 'h-3 w-[3px] bg-accent' : 'h-2',
-                  )}
-                />
+                {on && (
+                  <motion.span
+                    layoutId="tm-here"
+                    className="absolute inset-0 rounded-full bg-ink"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                  />
+                )}
+                <span className="relative">{d}s</span>
               </button>
             );
           })}
         </div>
-        <label className="w-36">
-          <span className="t-mono text-dim">Or one year</span>
+        <label className="relative w-full sm:w-44">
+          <span className="sr-only">Or one year</span>
           <input
-            className="field font-mono"
+            className={cn('field min-h-[58px] rounded-full px-5 font-mono', exact && 'border-ink/50')}
             inputMode="numeric"
             maxLength={4}
-            placeholder="1975"
+            placeholder="or a year: 1975"
             value={year}
             onChange={(e) => setYear(e.target.value.replace(/\D/g, ''))}
           />

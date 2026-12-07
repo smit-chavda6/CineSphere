@@ -3,7 +3,6 @@ import { siteUrl } from '@/lib/utils';
 
 const ROUTES = [
   '',
-  '/atlas',
   '/discover',
   '/library',
   '/recommend',

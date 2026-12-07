@@ -3,7 +3,7 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowUpRight, Check, Dice5, Plus, SlidersHorizontal } from 'lucide-react';
 import { filtersFromSearchParams, filtersToTmdbParams } from '@/lib/tmdb/discover';
 import { fetchDiscover } from '@/lib/recommend/pipeline';
@@ -12,7 +12,7 @@ import { GENRE_NAMES } from '@/config/genres';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
 import { useSession } from '@/store/session';
-import { Go } from '@/components/atlas/nav';
+import { Go } from '@/components/shell/nav';
 import { ErrorNote, Pic, Room } from '@/components/ui/kit';
 import { cn, yearOf } from '@/lib/utils';
 import type { MovieSummary } from '@/types/tmdb';
@@ -85,11 +85,11 @@ export function Dice() {
 
   return (
     <Room
-      mark="Dice · let fate pick"
+      mark="Surprise Me · let fate pick"
       title="Tonight you watch…"
       lede={
         spString
-          ? 'One random film from the filters you set in the Archive.'
+          ? 'One random film from the filters you set in Discover.'
           : 'One random, well-liked film. Never the same one twice in a session.'
       }
       actions={
@@ -121,7 +121,7 @@ export function Dice() {
               exit={{ opacity: 0, rotateX: 60, y: -20 }}
               transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
               style={{ transformPerspective: 1400, transformOrigin: '50% 100%' }}
-              className="relative overflow-hidden rounded-[6px] border border-black bg-paper text-ink shadow-[6px_6px_0_rgb(0_0_0/0.85)]"
+              className="relative overflow-hidden rounded-[2rem] bg-island text-ink shadow-[0_50px_100px_-40px_rgba(0,0,0,0.95)] ring-1 ring-line"
             >
               <div className="absolute inset-0">
                 <Pic
@@ -135,7 +135,7 @@ export function Dice() {
               </div>
               <div className="relative grid min-h-[min(58vh,560px)] items-end gap-8 p-6 sm:p-10 lg:grid-cols-[1fr_240px]">
                 <div>
-                  <p className="t-mono text-accent">
+                  <p className="t-mono text-dim">
                     {year ?? 'TBA'} · ★ {m.vote_average.toFixed(1)} ·{' '}
                     {m.genre_ids
                       .map((g) => GENRE_NAMES[g])
@@ -168,7 +168,7 @@ export function Dice() {
                     </button>
                   </div>
                 </div>
-                <div className="relative hidden aspect-[2/3] overflow-hidden rounded-[3px] border border-ink/40 lg:block">
+                <div className="relative hidden aspect-[2/3] rotate-3 overflow-hidden rounded-2xl shadow-[0_30px_60px_-20px_rgba(0,0,0,0.9)] ring-1 ring-ink/20 transition duration-500 ease-expo hover:rotate-0 hover:scale-105 lg:block">
                   <Pic
                     path={m.poster_path}
                     kind="poster"

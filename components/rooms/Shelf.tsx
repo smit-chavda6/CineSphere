@@ -2,17 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Plus, Trash2, Upload, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Star, ThumbsDown, Trash2, Upload, X } from 'lucide-react';
 import { useLibrary } from '@/store/library';
 import { GENRES, GENRE_NAMES } from '@/config/genres';
 import { featureQuery } from '@/lib/recommend/pipeline';
 import { formatRuntime } from '@/lib/recommend/time';
-import { EmptyNote, GRID, GridSkeleton, Room, Seg } from '@/components/ui/kit';
+import { EmptyNote, GRID, GridSkeleton, Room } from '@/components/ui/kit';
 import { PosterTile } from '@/components/ui/Poster';
-import { mapLimit, yearOf } from '@/lib/utils';
+import { cn, mapLimit, yearOf } from '@/lib/utils';
 import type { MovieSnapshot } from '@/types/app';
 
 type TabKey = 'watchlist' | 'seen' | 'rated' | 'not' | 'stats' | `list:${string}`;
+const SHELF_ICON = { watchlist: Bookmark, seen: Eye, rated: Star, not: ThumbsDown, stats: BarChart3 };
+
 type SortKey = 'added' | 'title' | 'year' | 'rating' | 'runtime';
 interface Entry {
   movie: MovieSnapshot;
@@ -77,6 +80,12 @@ export function Shelf() {
     return list.slice().sort(by[sort]);
   }, [entries, genre, decade, sort]);
 
+  const [find, setFind] = useState('');
+  const shownF = useMemo(() => {
+    const f = find.trim().toLowerCase();
+    return f ? shown.filter((e) => e.movie.title.toLowerCase().includes(f)) : shown;
+  }, [shown, find]);
+
   const decades = useMemo(
     () =>
       Array.from(
@@ -126,14 +135,15 @@ export function Shelf() {
     : undefined;
   const pickTab = (t: TabKey) => {
     setTab(t);
+    setFind('');
     setConfirmDelete(false);
     setRenaming(null);
   };
 
   return (
     <Room
-      mark="Shelf · your library"
-      title="Your shelf"
+      mark="Library · saved in this browser"
+      title="Your library"
       lede="Everything you save lives in this browser. Export it to keep a copy or move it to another device."
       actions={
         <>
@@ -161,48 +171,112 @@ export function Shelf() {
       {!lib.hydrated ? (
         <GridSkeleton />
       ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <Seg label="Shelf sections" value={tab} onChange={pickTab} options={tabs} />
-            <form
-              className="flex items-end gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!newList.trim()) return;
-                const id = lib.createList(newList);
-                setNewList('');
-                pickTab(`list:${id}`);
-              }}
-            >
-              <label>
-                <span className="sr-only">New list name</span>
-                <input
-                  className="field min-h-[36px] w-48"
-                  placeholder="New list — e.g. Weekend"
-                  value={newList}
-                  onChange={(e) => setNewList(e.target.value)}
-                />
-              </label>
-              <button type="submit" className="icon-btn h-9 w-9" aria-label="Create list">
-                <Plus className="h-4 w-4" />
-              </button>
-            </form>
-          </div>
+        <div className="lg:grid lg:grid-cols-[264px_minmax(0,1fr)] lg:gap-10">
+          {/* Shelves: a rail on desktop, a row to swipe on a phone. */}
+          <nav aria-label="Library sections" className="mb-6 lg:mb-0">
+            <div className="lg:sticky lg:top-24">
+              <ul className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:block lg:space-y-1 lg:overflow-visible lg:px-0">
+                {tabs.map((t) => {
+                  const on = tab === t.value;
+                  const Icon = t.value.startsWith('list:') ? ListVideo : SHELF_ICON[t.value as keyof typeof SHELF_ICON];
+                  return (
+                    <li key={t.value} className="shrink-0">
+                      {t.value === 'stats' && <span className="my-3 hidden h-px bg-line lg:block" aria-hidden />}
+                      <button
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => pickTab(t.value)}
+                        className={cn(
+                          'group relative flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[14px] font-medium transition-colors',
+                          on ? 'text-paper' : 'text-dim hover:bg-ink/[0.06] hover:text-ink',
+                        )}
+                      >
+                        {on && (
+                          <motion.span
+                            layoutId="shelf-here"
+                            className="absolute inset-0 rounded-xl bg-ink"
+                            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          />
+                        )}
+                        <Icon className="relative h-4 w-4 shrink-0" aria-hidden />
+                        <span className="relative max-w-[10rem] truncate lg:flex-1">{t.label}</span>
+                        {t.count !== undefined && (
+                          <span className={cn('relative font-mono text-[11px] tabular-nums', on ? 'text-paper/60' : 'text-dim')}>
+                            {String(t.count).padStart(2, '0')}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
 
+              <form
+                className="mt-4 flex items-center gap-2 lg:mt-5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newList.trim()) return;
+                  const id = lib.createList(newList);
+                  setNewList('');
+                  pickTab(`list:${id}`);
+                }}
+              >
+                <label className="min-w-0 flex-1">
+                  <span className="sr-only">New list name</span>
+                  <input
+                    className="field min-h-[42px]"
+                    placeholder="New list, e.g. Weekend"
+                    value={newList}
+                    onChange={(e) => setNewList(e.target.value)}
+                  />
+                </label>
+                <button type="submit" className="icon-btn h-[42px] w-[42px]" aria-label="Create list" disabled={!newList.trim()}>
+                  <Plus className="h-4 w-4" />
+                </button>
+              </form>
+            </div>
+          </nav>
+
+          <div className="min-w-0">
           {message && (
-            <p
-              role="status"
-              className="panel mt-4 flex items-center justify-between px-4 py-2.5 text-sm"
-            >
+            <p role="status" className="navbar-panel fade-in mb-5 flex items-center justify-between gap-4 rounded-2xl px-4 py-3 text-sm">
               {message}
-              <button type="button" aria-label="Dismiss" onClick={() => setMessage(null)}>
-                <X className="h-4 w-4" />
+              <button type="button" className="icon-btn h-7 w-7" aria-label="Dismiss" onClick={() => setMessage(null)}>
+                <X className="h-3.5 w-3.5" />
               </button>
             </p>
           )}
 
+          {/* What this shelf is, and how to narrow it. */}
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+            <div>
+              <h2 className="t-display text-[clamp(1.9rem,3.6vw,3rem)] tracking-[-0.04em]">
+                {tabs.find((t) => t.value === tab)?.label}
+              </h2>
+              {tab !== 'stats' && (
+                <p className="mt-1.5 text-[15px] text-dim">
+                  {shownF.length === entries.length
+                    ? `${entries.length} film${entries.length === 1 ? '' : 's'}`
+                    : `${shownF.length} of ${entries.length} films`}
+                </p>
+              )}
+            </div>
+            {tab !== 'stats' && entries.length > 0 && (
+              <label className="relative w-full sm:w-64">
+                <span className="sr-only">Find in this shelf</span>
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" aria-hidden />
+                <input
+                  className="field min-h-[42px] pl-10"
+                  placeholder="Find a title…"
+                  value={find}
+                  onChange={(e) => setFind(e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+
           {activeList && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="mt-5 flex flex-wrap items-center gap-2">
               {renaming === activeList.id ? (
                 <form
                   className="flex items-end gap-2"
@@ -240,7 +314,7 @@ export function Shelf() {
               {confirmDelete ? (
                 <>
                   <span className="text-sm text-dim">
-                    Delete “{activeList.name}”? The films stay on your shelf.
+                    Delete “{activeList.name}”? The films stay in your library.
                   </span>
                   <button
                     type="button"
@@ -273,7 +347,7 @@ export function Shelf() {
               <Stats />
             ) : (
               <>
-                <div className="mb-6 flex flex-wrap gap-x-6 gap-y-3">
+                <div className="mb-6 flex flex-wrap gap-x-5 gap-y-3 border-y border-line py-3">
                   <Select label="Sort" value={sort} onChange={(v) => setSort(v as SortKey)}>
                     <option value="added">Recently added</option>
                     <option value="title">Title</option>
@@ -306,13 +380,15 @@ export function Shelf() {
                     ))}
                   </Select>
                 </div>
-                {shown.length === 0 ? (
-                  <EmptyNote title="Empty shelf">
-                    Save films from any poster or film and they land here.
+                {shownF.length === 0 ? (
+                  <EmptyNote title={entries.length ? 'No match' : 'Nothing here yet'}>
+                    {entries.length
+                      ? 'Nothing on this shelf matches that. Clear the search or the filters.'
+                      : 'Save films from any poster or film page and they land here.'}
                   </EmptyNote>
                 ) : (
                   <ul className={GRID}>
-                    {shown.map(({ movie, extra }) => (
+                    {shownF.map(({ movie, extra }) => (
                       <li key={movie.id}>
                         <PosterTile
                           movie={movie}
@@ -320,7 +396,7 @@ export function Shelf() {
                             (movie.runtime || extra) && (
                               <span className="flex gap-3 font-mono text-[10.5px]">
                                 {movie.runtime ? <span>{formatRuntime(movie.runtime)}</span> : null}
-                                {extra && <span className="text-accent">{extra}</span>}
+                                {extra && <span className="text-gold">{extra}</span>}
                               </span>
                             )
                           }
@@ -339,7 +415,8 @@ export function Shelf() {
               </>
             )}
           </div>
-        </>
+          </div>
+        </div>
       )}
     </Room>
   );
@@ -422,23 +499,26 @@ function Stats() {
       <EmptyNote title="No stats yet">Mark films as seen to unlock your viewing stats.</EmptyNote>
     );
 
+  const hours = Math.round(minutes / 60);
+  const rated = Object.values(lib.ratings);
+  const avg = rated.length ? rated.reduce((n, r) => n + r.stars, 0) / rated.length : 0;
+
   return (
-    <div className="space-y-12">
-      <div className="grid max-w-3xl grid-cols-2 gap-x-8">
-        <div className="border-t-2 border-ink py-4">
-          <p className="t-display text-[clamp(4rem,11vw,9rem)]">{seen.length}</p>
-          <p className="t-mono mt-2 text-dim">Films seen</p>
-        </div>
-        <div className="border-t-2 border-accent py-4">
-          <p className="t-display text-[clamp(4rem,11vw,9rem)] text-accent">
-            {Math.round(minutes / 60)}
-          </p>
-          <p className="t-mono mt-2 text-dim">
-            Hours watched{known < seen.length ? ` · runtime known for ${known}/${seen.length}` : ''}
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-line bg-line lg:grid-cols-4">
+        {[
+          [String(seen.length), 'Films seen'],
+          [String(hours), `Hours watched${known < seen.length ? ` · known for ${known}/${seen.length}` : ''}`],
+          [(hours / 24).toFixed(1), 'Days of your life'],
+          [avg ? avg.toFixed(1) : '—', `Average of ${rated.length} rating${rated.length === 1 ? '' : 's'}`],
+        ].map(([v, l]) => (
+          <div key={l} className="bg-island p-6">
+            <p className="t-display text-[clamp(2.4rem,5vw,4.2rem)] leading-none tracking-[-0.04em]">{v}</p>
+            <p className="t-mono mt-3 text-dim">{l}</p>
+          </div>
+        ))}
       </div>
-      <div className="grid gap-10 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-3">
         <BarList
           title="Top genres"
           items={countTop(seen.flatMap((m) => m.genre_ids)).map(([g, c]) => [
@@ -464,20 +544,26 @@ function Stats() {
 function BarList({ title, items }: { title: string; items: [string, number][] }) {
   const max = Math.max(1, ...items.map(([, c]) => c));
   return (
-    <div>
-      <p className="t-mono mb-3 text-accent">{title}</p>
+    <div className="panel rounded-3xl p-5 sm:p-6">
+      <p className="t-mono mb-4 text-dim">{title}</p>
       {items.length === 0 ? (
         <p className="text-sm text-dim">Not enough data yet.</p>
       ) : (
-        <ul>
-          {items.map(([label, count]) => (
-            <li key={label} className="border-t border-ink/15 py-2.5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-[16px]">{label}</span>
+        <ul className="space-y-4">
+          {items.map(([label, count], i) => (
+            <li key={label}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-[15px]">
+                  <span className="mr-2 font-mono text-[11px] text-dim">{String(i + 1).padStart(2, '0')}</span>
+                  {label}
+                </span>
                 <span className="font-mono text-sm tabular-nums">{count}</span>
               </div>
-              <div className="mt-1.5 h-[4px] bg-ink/10">
-                <div className="h-full bg-ink" style={{ width: `${(count / max) * 100}%` }} />
+              <div className="mt-2 h-1 overflow-hidden rounded-full bg-ink/10">
+                <div
+                  className="h-full origin-left rounded-full bg-ink"
+                  style={{ width: `${(count / max) * 100}%`, animation: 'draw-in 1s var(--ease-expo) both' }}
+                />
               </div>
             </li>
           ))}

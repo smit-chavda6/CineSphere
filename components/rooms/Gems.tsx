@@ -8,7 +8,10 @@ import { blendedDiscover } from '@/lib/queries';
 import { GENRES } from '@/config/genres';
 import { PINNED_LANGUAGES } from '@/config/languages';
 import { useLibrary } from '@/store/library';
-import { EmptyNote, ErrorNote, GridSkeleton, Picker, Room } from '@/components/ui/kit';
+import { ArrowRight, Gem, Star } from 'lucide-react';
+import { Go } from '@/components/shell/nav';
+import { EmptyNote, ErrorNote, GridSkeleton, Pic, Room } from '@/components/ui/kit';
+import { cn, yearOf } from '@/lib/utils';
 import { PosterGrid } from '@/components/ui/Poster';
 import type { MovieSummary, Paginated } from '@/types/tmdb';
 
@@ -58,32 +61,22 @@ export function Gems() {
     new Map((q.data?.pages.flatMap((p) => p.results) ?? []).map((m) => [m.id, m])).values(),
   ).filter((m) => m.popularity <= POPULARITY_CEILING && !seen[m.id]);
 
+  const top = movies.find((m) => m.backdrop_path) ?? null;
+  const rest = top ? movies.filter((m) => m.id !== top.id) : movies;
+
   return (
     <Room
       mark="Hidden Gems · loved, barely seen"
       title="Buried treasure"
       lede="Rated 7.2 and up by the few who found them. No blockbusters, nothing you have already seen."
     >
-      <div className="grid max-w-3xl gap-5 sm:grid-cols-3">
-        <Picker
-          label="Genre"
-          value={genre}
-          onChange={setGenre}
-          options={GENRES.map((g) => [String(g.id), g.name])}
-        />
-        <Picker
-          label="Language"
-          value={lang}
-          onChange={setLang}
-          options={PINNED_LANGUAGES.map((l) => [l.code, l.name])}
-        />
-        <Picker
-          label="Decade"
-          value={decade}
-          onChange={setDecade}
-          options={DECADES.map((d) => [String(d), `${d}s`])}
-        />
+      {/* Narrow the dig: every choice is one tap. */}
+      <div className="panel space-y-3 rounded-3xl p-4 sm:p-5">
+        <Pills label="Genre" value={genre} onChange={setGenre} options={GENRES.map((g) => [String(g.id), g.name])} />
+        <Pills label="Decade" value={decade} onChange={setDecade} options={DECADES.map((d) => [String(d), `${d}s`])} />
+        <Pills label="Language" value={lang} onChange={setLang} options={PINNED_LANGUAGES.map((l) => [l.code, l.name])} />
       </div>
+
       <div className="mt-9">
         {q.isLoading ? (
           <GridSkeleton />
@@ -92,7 +85,44 @@ export function Gems() {
         ) : !movies.length && !q.hasNextPage ? (
           <EmptyNote title="No gems here">Try another decade or language.</EmptyNote>
         ) : (
-          <PosterGrid movies={movies} />
+          <>
+            {top && (
+              <Go
+                href={`/movie/${top.id}`}
+                className="group relative mb-10 block overflow-hidden rounded-[2rem] ring-1 ring-line transition duration-500 hover:ring-ink/30"
+              >
+                <div className="absolute inset-0">
+                  <Pic
+                    path={top.backdrop_path ?? top.poster_path}
+                    kind="backdrop"
+                    alt=""
+                    sizes="100vw"
+                    className="opacity-60 transition duration-[1200ms] ease-expo group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-paper via-paper/75 to-transparent" />
+                </div>
+                <div className="relative flex min-h-[320px] max-w-2xl flex-col justify-end p-6 sm:p-10">
+                  <p className="t-mono flex flex-wrap items-center gap-2 text-dim">
+                    <Gem className="h-3.5 w-3.5 text-ink" aria-hidden />
+                    <span className="text-ink">Top of the dig</span>
+                    <span>{yearOf(top.release_date) ?? 'TBA'}</span>
+                    <span className="inline-flex items-center gap-1 text-gold">
+                      <Star className="h-3 w-3 fill-current" aria-hidden /> {top.vote_average.toFixed(1)}
+                    </span>
+                  </p>
+                  <h2 className="t-display mt-4 text-balance text-[clamp(2.2rem,5vw,4.4rem)] leading-[0.95] tracking-[-0.04em]">
+                    {top.title}
+                  </h2>
+                  <p className="mt-4 line-clamp-2 text-[15px] leading-relaxed text-ink/75">{top.overview}</p>
+                  <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold">
+                    Open the film
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden />
+                  </span>
+                </div>
+              </Go>
+            )}
+            <PosterGrid movies={rest} />
+          </>
         )}
       </div>
       <div ref={sentinel} className="mt-10 flex justify-center">
@@ -108,5 +138,44 @@ export function Gems() {
         )}
       </div>
     </Room>
+  );
+}
+
+/** One row of single-choice pills; tapping the chosen one clears it. */
+function Pills({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: [string, string][];
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="t-mono w-[4.75rem] shrink-0 text-dim">{label}</span>
+      <ul className="no-scrollbar mask-x flex min-w-0 flex-1 gap-1 overflow-x-auto px-3" aria-label={label}>
+        {[['', 'Any'] as [string, string], ...options].map(([v, name]) => {
+          const on = value === v;
+          return (
+            <li key={v || 'any'} className="shrink-0">
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => onChange(on ? '' : v)}
+                className={cn(
+                  'h-8 rounded-full px-3 text-[13px] transition',
+                  on ? 'bg-ink text-paper' : 'text-dim hover:bg-ink/[0.08] hover:text-ink',
+                )}
+              >
+                {name}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

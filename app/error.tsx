@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-/** Route-level errors only affect metadata; the chart keeps running, so this stays out of the way. */
+/** Route-level errors only affect metadata; the app keeps running, so this stays out of the way. */
 export default function ErrorPage({
   error,
 }: {

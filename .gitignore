@@ -12,3 +12,6 @@ next-env.d.ts
 # Local only
 _legacy_ui_2026-11-11/
 .claude/
+
+# MCP config holds API keys — never commit
+.mcp.json

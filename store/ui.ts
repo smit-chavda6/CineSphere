@@ -9,7 +9,7 @@ import type { Focus } from '@/lib/focus';
 export type Theme = 'day' | 'night';
 export const POCKET_MAX = 10;
 
-/** Shell state: the spyglass (search), the chart theme and the pocket of carried films. */
+/** Shell state: search, the theme and the pocket of carried films. */
 interface UiState {
   searchOpen: boolean;
   searchSeed: string;
@@ -48,7 +48,7 @@ export const useUi = create<UiState>()(
       openSearch: (seed = '') => set({ searchOpen: true, searchSeed: seed }),
       closeSearch: () => set({ searchOpen: false }),
 
-      theme: 'day',
+      theme: 'night',
       setTheme: (theme) => set({ theme }),
 
       focus: 'mostly',
@@ -70,7 +70,12 @@ export const useUi = create<UiState>()(
     }),
     {
       name: 'cinesphere-ui',
-      version: 1,
+      // v2: the redesign is dark by default, so earlier saved themes start over.
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = (persisted ?? {}) as Partial<UiState>;
+        return (version < 2 ? { ...state, theme: 'night' } : state) as UiState;
+      },
       storage: createJSONStorage(() => safeStorage('local')),
       skipHydration: true,
       partialize: (s) => ({ theme: s.theme, pocket: s.pocket, focus: s.focus }),

@@ -3,7 +3,7 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Dice5, Minus, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Dice5, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/tmdb/browser';
 import {
   useCertifications,
@@ -37,7 +37,7 @@ import { INDIA_CERTIFICATIONS } from '@/config/regions';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
 import { blendedDiscover } from '@/lib/queries';
-import { Go, go } from '@/components/atlas/nav';
+import { Go, go } from '@/components/shell/nav';
 import {
   EmptyNote,
   ErrorNote,
@@ -71,6 +71,8 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
   );
   const [time, setTime] = useState(() => new URLSearchParams(spString ?? '').get('t') ?? '');
   const [sheet, setSheet] = useState(false);
+  // Desktop: the filter panel can be folded away to give the posters the full width.
+  const [side, setSide] = useState(true);
   const debounced = useDebounced(filters, 300);
   const debouncedTime = useDebounced(time, 300);
   const lastWritten = useRef(spString ?? '');
@@ -86,7 +88,7 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
     wasHere.current = true;
     if (spString === lastWritten.current) return;
     if (arriving && spString === '') {
-      // Sailing back with a bare link: keep the filters you left here.
+      // Coming back with a bare link: keep the filters you left here.
       go(`${path}?${lastWritten.current}`, { replace: true });
       return;
     }
@@ -152,7 +154,7 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
 
   return (
     <Room
-      mark={mode === 'timefit' ? 'Time Fit · only what fits' : 'Archive · every film, every filter'}
+      mark={mode === 'timefit' ? 'Time Fit · only what fits' : 'Discover · every film, every filter'}
       title={mode === 'timefit' ? 'How long have you got?' : 'Find your film'}
       lede={
         mode === 'timefit'
@@ -160,12 +162,91 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
           : 'Every change rewrites the address bar, so any combination can be bookmarked or sent to a friend.'
       }
     >
-      <div className="lg:grid lg:grid-cols-[300px_1fr] lg:gap-12">
-        <aside aria-label="Filters" className="hidden lg:block">
-          <div className="no-scrollbar sticky top-20 max-h-[calc(100vh-11rem)] overflow-y-auto pr-1">
-            {panel}
-          </div>
-        </aside>
+      {/* Command bar: it stays under the navbar while the results scroll. */}
+      <div className="sticky top-[76px] z-20 -mx-1 mb-6 sm:top-[84px]">
+        <div className="navbar flex items-center gap-2 rounded-2xl p-2">
+          <button
+            type="button"
+            onClick={() => (window.matchMedia('(min-width: 1024px)').matches ? setSide((v) => !v) : setSheet(true))}
+            aria-haspopup="dialog"
+            aria-pressed={side}
+            className={cn(
+              'flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[13.5px] font-medium transition',
+              side ? 'lg:bg-ink lg:text-paper' : '',
+              'bg-ink/[0.06] hover:bg-ink/[0.12] lg:hover:opacity-90',
+            )}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            <span className="hidden sm:inline">Filters</span>
+            {chips.length > 0 && (
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 font-mono text-[10.5px] font-semibold text-on-accent">
+                {chips.length}
+              </span>
+            )}
+          </button>
+
+          <span className="mx-1 hidden h-6 w-px shrink-0 bg-line md:block" aria-hidden />
+
+          {/* genres, one tap away */}
+          <ul className="no-scrollbar mask-x hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3 md:flex" aria-label="Quick genres">
+            {GENRES.map((g) => {
+              const on = filters.genres.includes(g.id);
+              return (
+                <li key={g.id} className="shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      patch({
+                        genres: on ? filters.genres.filter((x) => x !== g.id) : [...filters.genres, g.id],
+                        excludeGenres: filters.excludeGenres.filter((x) => x !== g.id),
+                      })
+                    }
+                    className={cn(
+                      'h-8 rounded-full px-3 text-[13px] transition',
+                      on ? 'bg-ink text-paper' : 'text-dim hover:bg-ink/[0.08] hover:text-ink',
+                    )}
+                  >
+                    {g.name}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+
+          <label className="ml-auto shrink-0 md:ml-0">
+            <span className="sr-only">Sort by</span>
+            <select
+              className="h-10 cursor-pointer appearance-none rounded-xl border border-line bg-ink/[0.03] px-3.5 text-[13.5px] font-medium text-ink transition hover:border-ink/25 hover:bg-ink/[0.07]"
+              value={filters.sort}
+              onChange={(e) => patch({ sort: e.target.value as SortKey })}
+            >
+              {SORT_OPTIONS.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Go
+            href={`/recommend/surprise?${filtersToSearchParams(effective).toString()}`}
+            aria-label="Surprise me with these filters"
+            title="Surprise me with these filters"
+            className="group grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-line bg-ink/[0.03] transition hover:border-ink/25 hover:bg-ink/[0.07]"
+          >
+            <Dice5 className="h-4 w-4 transition-transform duration-500 ease-expo group-hover:rotate-180" aria-hidden />
+          </Go>
+        </div>
+      </div>
+
+      <div className={cn('lg:grid lg:gap-10', side && 'lg:grid-cols-[320px_minmax(0,1fr)]')}>
+        {side && (
+          <aside aria-label="Filters" className="room-in hidden lg:block">
+            <div className="panel no-scrollbar sticky top-[160px] max-h-[calc(100vh-184px)] overflow-y-auto rounded-3xl px-4">
+              {panel}
+            </div>
+          </aside>
+        )}
 
         <div className="min-w-0">
           {mode === 'timefit' && (
@@ -175,7 +256,7 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
               </label>
               <input
                 id="time-input"
-                className="big-input mt-1 text-[clamp(2.6rem,8vw,6rem)]"
+                className="big-input mt-1 text-[clamp(2.4rem,7vw,5rem)]"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
                 placeholder="1h 40m"
@@ -196,67 +277,44 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <p className="mr-auto flex items-baseline gap-2" aria-live="polite">
-              <span className="t-display text-4xl tabular-nums sm:text-5xl">
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+            <p className="flex items-baseline gap-3" aria-live="polite">
+              <span className="t-display text-[clamp(2.4rem,5vw,4rem)] tabular-nums leading-none tracking-[-0.04em]">
                 {enabled && !q.isLoading ? total.toLocaleString('en-US') : '—'}
               </span>
-              <span className="t-place text-xl text-dim">films</span>
+              <span className="text-[15px] text-dim">
+                {chips.length ? 'films match your filters' : 'films to explore'}
+              </span>
             </p>
-            <button
-              type="button"
-              className="btn lg:hidden"
-              onClick={() => setSheet(true)}
-              aria-haspopup="dialog"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> Filters
-              {chips.length ? ` · ${chips.length}` : ''}
-            </button>
-            <label>
-              <span className="sr-only">Sort by</span>
-              <select
-                className="btn cursor-pointer appearance-none pr-4 hover:bg-island/70 hover:text-ink"
-                value={filters.sort}
-                onChange={(e) => patch({ sort: e.target.value as SortKey })}
+            {chips.length > 0 && (
+              <button
+                type="button"
+                className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-dim transition-colors hover:text-ink"
+                onClick={() => setFilters({ ...DEFAULT_FILTERS })}
               >
-                {SORT_OPTIONS.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Go
-              href={`/recommend/surprise?${filtersToSearchParams(effective).toString()}`}
-              className="btn"
-            >
-              <Dice5 className="h-3.5 w-3.5" aria-hidden /> Roll the dice
-            </Go>
+                <span className="border-b border-line pb-0.5 transition-colors group-hover:border-ink">Clear all filters</span>
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            )}
           </div>
 
           {chips.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Active filters">
               {chips.map((c) => (
-                <li key={c.key}>
+                <li key={c.key} className="fade-in">
                   <button
                     type="button"
-                    className="chip chip-on pr-2 text-xs"
+                    className="group inline-flex h-8 items-center gap-1.5 rounded-full border border-ink/20 bg-ink/[0.06] pl-3 pr-2 text-xs font-medium transition hover:border-ink/40"
                     onClick={() => setFilters((f) => c.remove(f))}
                     aria-label={`Remove filter ${c.label}`}
                   >
-                    {c.label} <X className="h-3 w-3" aria-hidden />
+                    {c.label}
+                    <span className="grid h-4 w-4 place-items-center rounded-full bg-ink/10 transition group-hover:bg-ink group-hover:text-paper">
+                      <X className="h-2.5 w-2.5" aria-hidden />
+                    </span>
                   </button>
                 </li>
               ))}
-              <li>
-                <button
-                  type="button"
-                  className="chip border-accent text-xs text-accent"
-                  onClick={() => setFilters({ ...DEFAULT_FILTERS })}
-                >
-                  Clear all
-                </button>
-              </li>
             </ul>
           )}
 
@@ -281,7 +339,7 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
                       {q.isFetchingNextPage ? 'Loading…' : 'Load more'}
                     </button>
                   ) : (
-                    <p className="t-place text-lg text-dim">— the edge of the map —</p>
+                    <p className="t-mono text-dim">That is everything</p>
                   )}
                 </div>
               </>
@@ -312,11 +370,12 @@ function Section({
   open?: boolean;
 }) {
   return (
-    <details open={open} className="group border-b border-ink/20">
-      <summary className="flex min-h-[46px] cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
-        <span className="t-mono flex-1">{title}</span>
-        <Plus className="h-3.5 w-3.5 text-dim group-open:hidden" aria-hidden />
-        <Minus className="hidden h-3.5 w-3.5 text-dim group-open:block" aria-hidden />
+    <details open={open} className="group border-b border-line last:border-0">
+      <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+        <span className="t-mono flex-1 text-dim transition-colors group-open:text-ink group-hover:text-ink">{title}</span>
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-ink/[0.06] text-dim transition group-hover:bg-ink/[0.12]">
+          <Plus className="h-3 w-3 transition-transform duration-300 group-open:rotate-45" aria-hidden />
+        </span>
       </summary>
       <div className="space-y-4 pb-5">{children}</div>
     </details>
@@ -370,7 +429,7 @@ function FilterPanel({
     .slice(0, 24);
 
   return (
-    <div className="border-t border-ink/20">
+    <div>
       <Section title="Genres">
         <p className="text-xs text-dim">Tap once to include · twice to exclude · again to clear</p>
         <div className="flex flex-wrap gap-1.5">
@@ -585,7 +644,7 @@ function FilterPanel({
                   })
                 }
                 className={cn(
-                  'overflow-hidden rounded-[4px] outline outline-2 outline-offset-2 transition',
+                  'overflow-hidden rounded-xl outline outline-2 outline-offset-2 transition',
                   on
                     ? 'outline-accent'
                     : 'opacity-60 outline-transparent grayscale hover:opacity-100 hover:grayscale-0',
@@ -689,7 +748,7 @@ function FilterPanel({
           Hide films I’ve already seen
           <input
             type="checkbox"
-            className="h-5 w-5 accent-[rgb(var(--accent))]"
+            className="h-5 w-5 accent-(--accent)"
             checked={f.hideSeen}
             onChange={(e) => onChange({ hideSeen: e.target.checked })}
           />
@@ -720,7 +779,7 @@ function FilterPanel({
             <p className="t-mono mb-1 text-dim">Saved filters</p>
             <ul>
               {saved.map((s) => (
-                <li key={s.id} className="flex items-center gap-2 border-t border-ink/15">
+                <li key={s.id} className="flex items-center gap-2 border-t border-line">
                   <Go
                     href={`/discover?${s.query}`}
                     className="flex-1 truncate py-2 text-sm hover:text-accent"
@@ -866,7 +925,7 @@ function EntityAutocomplete({
                 onMouseEnter={() => setActive(i)}
                 onClick={() => add(h)}
                 className={cn(
-                  'flex cursor-pointer items-baseline justify-between gap-3 rounded-[3px] px-2.5 py-1.5 text-sm',
+                  'flex cursor-pointer items-baseline justify-between gap-3 rounded-xl px-2.5 py-1.5 text-sm',
                   i === active && 'bg-ink text-paper',
                 )}
               >

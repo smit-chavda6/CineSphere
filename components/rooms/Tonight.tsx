@@ -1,153 +1,320 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, Backpack, Check, Plus } from 'lucide-react';
-import { discoverQuery, filmQuery, listQuery, type ListParams } from '@/lib/queries';
+import { ArrowRight, ArrowUpRight, Backpack, Check, Dice5, Plus, Search, Sparkles, Star } from 'lucide-react';
+import { CHANNELS, useChannel, useWatchlistFilms, type ChannelId, type Film } from '@/lib/channels';
+import { discoverQuery, filmQuery } from '@/lib/queries';
+import { tmdbImage } from '@/lib/tmdb/images';
 import { GENRE_NAMES, HOME_GENRE_ROWS } from '@/config/genres';
+import { MOODS } from '@/config/moods';
 import { regionName } from '@/config/regions';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
-import { Go, go, isTyping, useRoomActive } from '@/components/atlas/nav';
-import { ErrorNote, Frame, Pic, ScaleBar } from '@/components/ui/kit';
-import { Reel } from '@/components/ui/Poster';
-import { Credit } from '@/components/atlas/Credit';
-import { addDays, cn, isoDate, yearOf } from '@/lib/utils';
-import { blend, type Focus } from '@/lib/focus';
-import type { CardMovie } from '@/types/app';
-import type { MovieSummary, Paginated } from '@/types/tmdb';
+import { Go, go, isTyping, useRoomActive } from '@/components/shell/nav';
+import { Credit } from '@/components/shell/Credit';
+import { STATIONS } from '@/components/shell/stations';
+import { STATION_ICON } from '@/components/shell/icons';
+import { ErrorNote, Pic, ReelSkeleton, Seg } from '@/components/ui/kit';
+import { PosterReel, Reel } from '@/components/ui/Poster';
+import { Marquee } from '@/components/ui/marquee';
+import { MOOD_ICON, moodVars } from '@/components/ui/mood';
+import { InView } from '@/components/ui/in-view';
+import { BorderBeam } from '@/components/ui/border-beam';
+import { cn, formatDate, yearOf } from '@/lib/utils';
 
-type ChannelId = 'week' | 'today' | 'cinemas' | 'soon' | 'top' | 'gems' | 'mine';
-type Film = CardMovie & { overview?: string };
+const RISE = {
+  hidden: { opacity: 0, y: 28, filter: 'blur(6px)' },
+  visible: { opacity: 1, y: 0, filter: 'blur(0px)' },
+};
 
-interface ListDef {
-  queryKey: readonly unknown[];
-  queryFn: () => Promise<Paginated<MovieSummary>>;
-  staleTime: number;
-}
-
-const CHANNELS: {
-  id: ChannelId;
+/** Section heading: a small label, a title and an optional link. */
+function Head({
+  label,
+  title,
+  aside,
+  href,
+  link = 'See all',
+}: {
   label: string;
-  line: (region: string, local: boolean) => string;
-}[] = [
-  {
-    id: 'week',
-    label: 'This week',
-    line: (r, l) => (l ? `trending in ${regionName(r)} this week` : 'trending this week'),
-  },
-  {
-    id: 'today',
-    label: 'Today',
-    line: (r, l) => (l ? `new and talked about in ${regionName(r)}` : 'trending in the last day'),
-  },
-  { id: 'cinemas', label: 'In cinemas', line: (r) => `on screens in ${regionName(r)}` },
-  { id: 'soon', label: 'Coming soon', line: (r) => `releasing in ${regionName(r)}, next 60 days` },
-  {
-    id: 'top',
-    label: 'All-time',
-    line: (r, l) => (l ? `the best of ${regionName(r)} and the world` : 'the highest rated ever'),
-  },
-  { id: 'gems', label: 'Hidden gems', line: () => 'loved, barely seen' },
-  { id: 'mine', label: 'Your list', line: () => 'waiting on your watchlist' },
-];
-
-/** The same channel, limited to films made in the viewer's region. */
-function localChannelQuery(id: ChannelId, region: string): ListDef {
-  const today = new Date();
-  const local = (p: ListParams): ListDef => discoverQuery({ with_origin_country: region, ...p });
-  switch (id) {
-    case 'today':
-      return local({
-        'primary_release_date.gte': isoDate(addDays(today, -45)),
-        'primary_release_date.lte': isoDate(today),
-        sort_by: 'popularity.desc',
-      });
-    case 'cinemas':
-      return local({
-        region,
-        with_release_type: '2|3',
-        'release_date.gte': isoDate(addDays(today, -45)),
-        'release_date.lte': isoDate(today),
-        sort_by: 'popularity.desc',
-      });
-    case 'soon':
-      return local({
-        region,
-        with_release_type: '2|3',
-        'release_date.gte': isoDate(today),
-        'release_date.lte': isoDate(addDays(today, 60)),
-        sort_by: 'popularity.desc',
-      });
-    case 'top':
-      return local({
-        sort_by: 'vote_average.desc',
-        'vote_count.gte': 500,
-        without_genres: '99,10770',
-      });
-    case 'gems':
-      return local({
-        'vote_average.gte': 7.2,
-        'vote_count.gte': 40,
-        'vote_count.lte': 800,
-        sort_by: 'vote_average.desc',
-        without_genres: '99,10770',
-      });
-    default:
-      return local({
-        'primary_release_date.gte': isoDate(addDays(today, -150)),
-        'primary_release_date.lte': isoDate(addDays(today, 3)),
-        sort_by: 'popularity.desc',
-      });
-  }
+  title: string;
+  aside?: string;
+  href?: string;
+  link?: string;
+}) {
+  return (
+    <div className="mb-7 flex items-end gap-5">
+      <div className="min-w-0">
+        <p className="t-mono flex items-center gap-2.5 text-[10.5px] tracking-[0.22em] text-dim">
+          <span className="h-px w-7 bg-ink/40" aria-hidden />
+          {label}
+        </p>
+        <h2 className="t-display mt-3 text-[clamp(1.9rem,3.8vw,3.2rem)] tracking-[-0.04em]">{title}</h2>
+        {aside && <p className="mt-1.5 text-[15px] text-dim first-letter:uppercase">{aside}</p>}
+      </div>
+      <span className="mb-3 hidden h-px flex-1 bg-line sm:block" aria-hidden />
+      {href && (
+        <Go
+          href={href}
+          className="group mb-1 ml-auto inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-dim transition-colors hover:text-ink"
+        >
+          <span className="border-b border-line pb-0.5 transition-colors group-hover:border-ink">{link}</span>
+          <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+        </Go>
+      )}
+    </div>
+  );
 }
 
-function channelQuery(id: ChannelId, region: string): ListDef {
-  const today = new Date();
-  const discover = (p: ListParams): ListDef => discoverQuery(p);
-  switch (id) {
-    case 'today':
-      return listQuery('trending/movie/day');
-    case 'cinemas':
-      return listQuery('movie/now_playing', { region });
-    case 'soon':
-      return discover({
-        region,
-        'release_date.gte': isoDate(today),
-        'release_date.lte': isoDate(addDays(today, 60)),
-        with_release_type: '2|3',
-        sort_by: 'popularity.desc',
-      });
-    case 'top':
-      return discover({
-        sort_by: 'vote_average.desc',
-        'vote_count.gte': 3000,
-        without_genres: '99,10770',
-      });
-    case 'gems':
-      return discover({
-        'vote_average.gte': 7.2,
-        'vote_count.gte': 150,
-        'vote_count.lte': 3000,
-        sort_by: 'vote_average.desc',
-        without_genres: '99,10770',
-      });
-    default:
-      return listQuery('trending/movie/week');
-  }
+function Rise({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <InView
+      variants={RISE}
+      transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+      viewOptions={{ once: true, margin: '0px 0px -80px 0px' }}
+    >
+      <section className={className}>{children}</section>
+    </InView>
+  );
 }
+
+/* ---------------------------------------------------------------- Hero */
+
+const FAN = 4; // posters visible on each side of the centre one
 
 /**
- * Home harbour. One screen, no page to scroll: pick a channel, run along the
- * reel, and the sphere shows whichever film is under the needle.
+ * The opening screen: a plain statement, a search bar, and an arc of this week's films.
+ * The arc turns by itself, pauses under the pointer, and every poster opens its film.
  */
-export function Tonight() {
+function Hero({ films }: { films: Film[] }) {
+  const openSearch = useUi((s) => s.openSearch);
+  const reduced = useReducedMotion();
+  const list = useMemo(() => films.slice(0, 14), [films]);
+  const n = list.length;
+  const [centre, setCentre] = useState(0);
+  const [held, setHeld] = useState(false);
+  const [lift, setLift] = useState<number | null>(null);
+
+  // The arc is sized from the room it has, so it reads the same on a phone and a cinema display.
+  const arc = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(1200);
+  useEffect(() => {
+    const el = arc.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const card = Math.max(104, Math.min(196, width * 0.14));
+  const step = card * 0.82;
+
+  useEffect(() => {
+    if (reduced || held || n < 2) return;
+    const t = setInterval(() => setCentre((c) => (c + 1) % n), 3200);
+    return () => clearInterval(t);
+  }, [reduced, held, n]);
+  useEffect(() => {
+    if (centre >= n) setCentre(0);
+  }, [centre, n]);
+
+  const turn = (by: number) => n && setCentre((c) => (c + by + n) % n);
+  const shown = list[lift ?? centre] ?? list[0];
+
+  return (
+    <section className="relative -mx-4 -mt-24 overflow-hidden sm:-mx-8 lg:-mx-12" aria-label="Introduction">
+      <div className="relative mx-auto flex max-w-6xl flex-col items-center px-5 pt-32 text-center sm:pt-32">
+        {/* A quiet opening line: three of this week's posters and what the list is. */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+          className="flex items-center gap-4"
+        >
+          <span className="hidden h-px w-10 bg-gradient-to-r from-transparent to-ink/40 sm:block" aria-hidden />
+          <span className="flex items-center gap-3">
+            {list.length >= 3 && (
+              <span className="flex -space-x-2.5" aria-hidden>
+                {list.slice(0, 3).map((m) => (
+                  <span key={m.id} className="relative h-7 w-7 overflow-hidden rounded-full ring-2 ring-paper">
+                    <Pic path={m.poster_path} kind="poster" alt="" sizes="28px" />
+                  </span>
+                ))}
+              </span>
+            )}
+            <span className="t-mono text-[10.5px] tracking-[0.22em] text-dim">
+              <span className="text-ink">Trending now</span>
+              <span className="mx-2 text-ink/30">/</span>
+              updated daily
+            </span>
+          </span>
+          <span className="hidden h-px w-10 bg-gradient-to-l from-transparent to-ink/40 sm:block" aria-hidden />
+        </motion.div>
+
+        <h1 className="t-display mt-6 text-[clamp(2.9rem,8vw,6.4rem)] leading-[0.94] tracking-[-0.045em]">
+          {['Stop scrolling.', 'Start watching.'].map((line, i) => (
+            <span key={line} className="-mb-[0.16em] block overflow-hidden">
+              <motion.span
+                initial={{ y: '105%' }}
+                animate={{ y: 0 }}
+                transition={{ duration: 1, delay: 0.1 + i * 0.12, ease: [0.16, 1, 0.3, 1] }}
+                className={cn("block pb-[0.22em]", i === 1 && "aurora-text")}
+              >
+                {line}
+              </motion.span>
+            </span>
+          ))}
+        </h1>
+
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.4 }}
+          className="mt-7 max-w-xl text-balance text-[clamp(1rem,1.6vw,1.2rem)] text-dim"
+        >
+          Tell CineSphere your mood, your taste or the time you have. It finds the film, from 1900 to next month, in
+          every language.
+        </motion.p>
+
+        {/* The search bar is the main action; two shortcuts sit beside it. */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, delay: 0.52 }}
+          className="mt-7 flex w-full max-w-2xl flex-col items-stretch gap-2.5 sm:flex-row"
+        >
+          <button
+            type="button"
+            onClick={() => openSearch()}
+            className="hero-search group flex h-14 min-w-0 shrink-0 items-center sm:flex-1 gap-3 rounded-full px-5 text-left text-[15px] text-dim"
+          >
+            <Search className="h-[18px] w-[18px] shrink-0 text-ink transition-transform duration-300 group-hover:scale-110" aria-hidden />
+            <span className="truncate">Search a film, an actor, a franchise…</span>
+            <kbd className="ml-auto hidden rounded-md border border-line px-2 py-0.5 font-mono text-[11px] sm:inline">/</kbd>
+          </button>
+          <div className="flex gap-2.5">
+            <Go href="/recommend/mood" className="btn-solid h-14 flex-1 px-6 text-[15px] sm:flex-none">
+              <Sparkles className="h-4 w-4" aria-hidden /> By mood
+            </Go>
+            <Go
+              href="/recommend/surprise"
+              aria-label="Surprise me"
+              title="Surprise me"
+              className="group grid h-14 w-14 shrink-0 place-items-center rounded-full border border-line bg-ink/[0.03] transition hover:border-ink/25 hover:bg-ink/[0.08]"
+            >
+              <Dice5 className="h-5 w-5 transition-transform duration-500 ease-expo group-hover:rotate-180" aria-hidden />
+            </Go>
+          </div>
+        </motion.div>
+      </div>
+
+      {/* The arc of this week's films */}
+      <motion.div
+        initial={{ opacity: 0, y: 40 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 1.1, delay: 0.65, ease: [0.16, 1, 0.3, 1] }}
+        className="relative mt-10"
+        onMouseEnter={() => setHeld(true)}
+        onMouseLeave={() => {
+          setHeld(false);
+          setLift(null);
+        }}
+      >
+        <div
+          ref={arc}
+          role="group"
+          aria-label="Trending this week"
+          className="hero-arc relative mx-auto w-full max-w-[1500px]"
+          style={{ height: card * 1.5 + card * 0.62 }}
+        >
+          {list.map((m, i) => {
+            // Signed distance from the centre, wrapping around the list.
+            const k = ((((i - centre) % n) + n + Math.floor(n / 2)) % n) - Math.floor(n / 2);
+            const far = Math.abs(k) > FAN;
+            const up = lift === i;
+            return (
+              <motion.div
+                key={m.id}
+                className="absolute left-1/2 top-3"
+                style={{ width: card, marginLeft: -card / 2, zIndex: up ? 30 : 20 - Math.abs(k) }}
+                initial={false}
+                animate={{
+                  x: k * step,
+                  y: k * k * card * 0.038 - (up ? 16 : 0),
+                  rotate: k * 5,
+                  scale: up ? 1.07 : k === 0 ? 1.04 : 1,
+                  opacity: far ? 0 : 1,
+                }}
+                transition={{ type: 'spring', stiffness: 170, damping: 24, mass: 0.9 }}
+              >
+                <Go
+                  href={`/movie/${m.id}`}
+                  tabIndex={far ? -1 : 0}
+                  aria-hidden={far || undefined}
+                  aria-label={`${m.title}${m.release_date ? ` (${yearOf(m.release_date)})` : ''}`}
+                  onMouseEnter={() => setLift(i)}
+                  onMouseLeave={() => setLift(null)}
+                  onFocus={() => setLift(i)}
+                  onBlur={() => setLift(null)}
+                  className={cn(
+                    'relative block aspect-[2/3] overflow-hidden rounded-2xl bg-island ring-1 ring-line transition-[filter,box-shadow] duration-500',
+                    far && 'pointer-events-none',
+                    up || k === 0 ? 'shadow-[0_30px_70px_-20px_rgba(0,0,0,0.9)] ring-ink/30' : 'brightness-[0.55] saturate-[0.7] hover:brightness-100',
+                  )}
+                >
+                  <Pic path={m.poster_path} kind="poster" alt="" sizes="200px" priority={Math.abs(k) <= 2} title={m.title} />
+                </Go>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {/* What the arc is pointing at */}
+        <div className="relative z-10 mx-auto -mt-2 flex max-w-xl items-center justify-center gap-3 px-5 pb-2">
+          <button type="button" onClick={() => turn(-1)} className="icon-btn" aria-label="Previous film">
+            <ArrowRight className="h-4 w-4 rotate-180" aria-hidden />
+          </button>
+          <div className="min-w-0 flex-1 text-center" aria-live="polite">
+            <AnimatePresence mode="wait" initial={false}>
+              {shown && (
+                <motion.div
+                  key={shown.id}
+                  initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, y: -8, filter: 'blur(4px)' }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <p className="t-display truncate text-xl sm:text-2xl">{shown.title}</p>
+                  <p className="t-mono mt-1.5 flex items-center justify-center gap-2 text-dim">
+                    <span>Trending this week</span>
+                    {shown.release_date && <span>· {yearOf(shown.release_date)}</span>}
+                    {Boolean(shown.vote_average) && (
+                      <span className="inline-flex items-center gap-1 text-gold">
+                        · <Star className="h-3 w-3 fill-current" aria-hidden /> {shown.vote_average!.toFixed(1)}
+                      </span>
+                    )}
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+          <button type="button" onClick={() => turn(1)} className="icon-btn" aria-label="Next film">
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </button>
+        </div>
+      </motion.div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- Now showing */
+
+/** The channel stage: pick a list, step through it, see one film large. */
+function NowShowing() {
   const active = useRoomActive();
   const qc = useQueryClient();
-  const region = useLibrary((s) => s.region);
+  const mine = useWatchlistFilms();
   const watchlist = useLibrary((s) => s.watchlist);
-  const saved = useLibrary((s) => s.movies);
   const toggleWatchlist = useLibrary((s) => s.toggleWatchlist);
   const pocket = useUi((s) => s.pocket);
   const carry = useUi((s) => s.carry);
@@ -156,38 +323,11 @@ export function Tonight() {
   const [index, setIndex] = useState(0);
   const strip = useRef<HTMLDivElement>(null);
 
-  const mine = useMemo<Film[]>(
-    () =>
-      Object.entries(watchlist)
-        .sort((a, b) => b[1].addedAt - a[1].addedAt)
-        .map(([id]) => saved[Number(id)])
-        .filter(Boolean),
-    [watchlist, saved],
-  );
   const channels = CHANNELS.filter((c) => c.id !== 'mine' || mine.length > 0);
   const current = channels.find((c) => c.id === channel) ?? channels[0];
-
-  // Two lists per channel, worldwide and made-in-region, blended by the viewer's choice.
-  const focus: Focus = useUi((s) => s.focus);
-  const worldQ = useQuery({
-    ...channelQuery(current.id, region),
-    enabled: current.id !== 'mine' && focus !== 'local',
-  });
-  const localQ = useQuery({
-    ...localChannelQuery(current.id, region),
-    enabled: current.id !== 'mine' && focus !== 'world',
-  });
-  // Errors only matter when the list we would show is the one that failed.
-  const q =
-    focus === 'local' ? localQ : focus === 'world' ? worldQ : worldQ.isError ? localQ : worldQ;
-  const list: Film[] = useMemo(() => {
-    if (current.id === 'mine') return mine;
-    return blend(localQ.data?.results ?? [], worldQ.data?.results ?? [], focus).filter(
-      (m) => m.poster_path,
-    );
-  }, [current.id, mine, worldQ.data, localQ.data, focus]);
+  const { list, region, local, isLoading, isError, error, refetch } = useChannel(current.id);
   const at = Math.min(index, Math.max(0, list.length - 1));
-  const film = list[at];
+  const film: Film | undefined = list[at];
 
   const pick = (id: ChannelId) => {
     setChannel(id);
@@ -195,15 +335,12 @@ export function Tonight() {
     strip.current?.scrollTo({ left: 0 });
   };
 
-  // Keep the film under the needle centred in the reel.
+  // Keep the selected film centred in the strip.
   useEffect(() => {
     const reel = strip.current;
     const el = reel?.children[at] as HTMLElement | undefined;
     if (!reel || !el) return;
-    reel.scrollTo({
-      left: el.offsetLeft - reel.clientWidth / 2 + el.clientWidth / 2,
-      behavior: 'smooth',
-    });
+    reel.scrollTo({ left: el.offsetLeft - reel.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
   }, [at, current.id]);
 
   useEffect(() => {
@@ -213,275 +350,444 @@ export function Tonight() {
       if (e.key === 'ArrowRight') setIndex((i) => Math.min(list.length - 1, i + 1));
       else if (e.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1));
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        // Up and down switch the channel.
-        const ids = keyState.current.channels;
-        const i = ids.indexOf(keyState.current.channel);
-        const next = ids[(i + (e.key === 'ArrowDown' ? 1 : -1) + ids.length) % ids.length];
-        if (next) pick(next);
-      } else if (e.key === 'Enter') {
-        // Only when nothing else has focus; a focused button or link keeps its own Enter.
-        const el = document.activeElement;
-        if (el && el !== document.body && el.closest('a,button,input,select,textarea')) return;
-        const id = keyState.current.film;
-        if (id) go('/movie/' + id);
+        const i = channels.findIndex((c) => c.id === current.id);
+        const next = channels[(i + (e.key === 'ArrowDown' ? 1 : -1) + channels.length) % channels.length];
+        e.preventDefault();
+        setChannel(next.id);
+        setIndex(0);
+      } else if (e.key === 'Enter' && film && !(e.target instanceof HTMLElement && e.target.closest('a,button'))) {
+        go(`/movie/${film.id}`);
       } else return;
-      e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-    // pick only touches state setters and a ref
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, list.length]);
+  }, [active, list.length, channels, current.id, film]);
 
-  const keyState = useRef({ channels: [] as ChannelId[], channel: current.id, film: film?.id });
-  keyState.current = { channels: channels.map((c) => c.id), channel: current.id, film: film?.id };
-
-  const year = film ? yearOf(film.release_date) : null;
   const inList = film ? Boolean(watchlist[film.id]) : false;
   const carried = film ? pocket.some((p) => p.id === film.id) : false;
-  const genres = (film?.genre_ids ?? [])
-    .map((g) => GENRE_NAMES[g])
-    .filter(Boolean)
-    .slice(0, 3);
+  const year = film ? yearOf(film.release_date) : null;
 
   return (
-    <section
-      className="fade-top absolute inset-0 overflow-y-auto overscroll-contain"
-      aria-label="Tonight"
-    >
-      <div className="flex min-h-full flex-col px-7 pb-[6rem] pt-[5.25rem] sm:px-10 lg:px-16">
-        <div className="grid flex-1 items-center gap-x-10 gap-y-5 py-2 lg:grid-cols-[1.12fr_0.88fr]">
-          {/* ---------- the film under the needle ---------- */}
-          <Frame className="order-2 min-w-0 lg:order-1" inner="px-5 py-4 sm:px-8 sm:py-5">
-            <p className="t-mono text-accent">
-              Tonight · {current.label}
-              {list.length > 0 && (
-                <span className="text-dim">
-                  {' '}
-                  · {String(at + 1).padStart(2, '0')}/{String(list.length).padStart(2, '0')}
+    <Rise>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="t-mono text-accent">Now showing</p>
+          <h2 className="t-display mt-2 text-[clamp(1.6rem,3vw,2.4rem)]">
+            {current.label} <span className="font-normal text-dim">{current.line(region, local)}</span>
+          </h2>
+        </div>
+        <Seg
+          label="Choose a list"
+          value={current.id}
+          onChange={pick}
+          options={channels.map((c) => ({ value: c.id, label: c.label }))}
+        />
+      </div>
+
+      {isError ? (
+        <ErrorNote error={error} onRetry={() => refetch()} />
+      ) : (
+        <div className="relative overflow-hidden rounded-[2rem] ring-1 ring-line">
+          {/* Backdrop of the selected film */}
+          <div className="absolute inset-0" aria-hidden>
+            <AnimatePresence mode="popLayout">
+              {film && (
+                <motion.div
+                  key={film.id}
+                  className="absolute inset-0"
+                  initial={{ opacity: 0, scale: 1.06 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <Pic
+                    path={film.backdrop_path ?? film.poster_path}
+                    kind={film.backdrop_path ? 'backdrop' : 'poster'}
+                    alt=""
+                    sizes="100vw"
+                    priority
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <div className="absolute inset-0 bg-gradient-to-r from-paper via-paper/85 to-paper/20" />
+            <div className="absolute inset-0 bg-gradient-to-t from-paper via-transparent to-paper/40" />
+          </div>
+
+          <div className="relative p-5 sm:p-8 lg:p-10">
+            <div className="min-h-[300px] max-w-2xl" aria-live="polite">
+              {isLoading || !film ? (
+                <div className="space-y-3">
+                  <div className="skeleton h-5 w-40" />
+                  <div className="skeleton h-14 w-3/4" />
+                  <div className="skeleton h-20 w-full" />
+                </div>
+              ) : (
+                <motion.div
+                  key={film.id}
+                  initial={{ opacity: 0, y: 16 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+                    <span className="rounded-full bg-accent px-2.5 py-1 font-mono text-on-accent">
+                      {String(at + 1).padStart(2, '0')} / {list.length}
+                    </span>
+                    {(film.vote_average ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-ink/10 px-2.5 py-1 backdrop-blur">
+                        <Star className="h-3 w-3 fill-gold text-gold" aria-hidden />
+                        {film.vote_average!.toFixed(1)}
+                      </span>
+                    )}
+                    {year && <span className="rounded-full bg-ink/10 px-2.5 py-1 backdrop-blur">{year}</span>}
+                    {(film.genre_ids ?? []).slice(0, 2).map((g) => (
+                      <span key={g} className="rounded-full bg-ink/10 px-2.5 py-1 backdrop-blur">
+                        {GENRE_NAMES[g]}
+                      </span>
+                    ))}
+                  </div>
+                  <h3 className="t-display mt-4 text-balance text-[clamp(2rem,5vw,3.8rem)]">{film.title}</h3>
+                  {film.overview && (
+                    <p className="mt-3 line-clamp-3 max-w-xl text-[15px] leading-relaxed text-ink/75">{film.overview}</p>
+                  )}
+                  <div className="mt-6 flex flex-wrap gap-2.5">
+                    <Go
+                      href={`/movie/${film.id}`}
+                      className="btn-solid"
+                      onPointerEnter={() => void qc.prefetchQuery(filmQuery(film.id))}
+                    >
+                      Open film <ArrowUpRight className="h-4 w-4" aria-hidden />
+                    </Go>
+                    <button type="button" className={cn('btn', inList && 'btn-on')} aria-pressed={inList} onClick={() => toggleWatchlist(film)}>
+                      {inList ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                      {inList ? 'On your list' : 'Watchlist'}
+                    </button>
+                    <button type="button" className={cn('btn', carried && 'btn-on')} aria-pressed={carried} onClick={() => carry(film)}>
+                      <Backpack className="h-4 w-4" aria-hidden /> {carried ? 'In pocket' : 'Pocket'}
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </div>
+
+            {/* Strip of the whole list */}
+            <div className="mt-8">
+              {isLoading ? (
+                <ReelSkeleton w="w-24" />
+              ) : (
+                <Reel scroller={strip} label={`${current.label} films`} className="gap-3">
+                  {list.map((m, i) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => (i === at ? go(`/movie/${m.id}`) : setIndex(i))}
+                      aria-label={`${m.title}${i === at ? ' — open' : ''}`}
+                      aria-current={i === at ? 'true' : undefined}
+                      className={cn(
+                        'relative aspect-[2/3] w-[84px] shrink-0 overflow-hidden rounded-xl transition duration-300 sm:w-[104px]',
+                        i === at
+                          ? 'scale-100 ring-2 ring-accent shadow-[0_0_30px_-6px_var(--glow)]'
+                          : 'scale-[0.94] opacity-55 ring-1 ring-line hover:opacity-100',
+                      )}
+                    >
+                      <Pic path={m.poster_path} kind="poster" alt="" sizes="104px" title={m.title} />
+                    </button>
+                  ))}
+                </Reel>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </Rise>
+  );
+}
+
+/* ---------------------------------------------------------------- Sections */
+
+/**
+ * In cinemas — after Aceternity's Focus Cards: hovering one card keeps it sharp
+ * while the rest blur and dim.
+ */
+function InCinemas() {
+  const { list, region } = useChannel('cinemas');
+  const [hovered, setHovered] = useState<number | null>(null);
+  const films = list.filter((m) => m.backdrop_path).slice(0, 6);
+  if (!films.length) return null;
+  return (
+    <Rise>
+      <Head label="In theatres" title="Now in cinemas" aside={`across ${regionName(region)}`} href="/discover?status=theatres" />
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {films.map((m, i) => (
+          <li key={m.id}>
+            <Go
+              href={`/movie/${m.id}`}
+              onMouseEnter={() => setHovered(i)}
+              onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered(i)}
+              onBlur={() => setHovered(null)}
+              className={cn(
+                'group relative block aspect-[16/10] overflow-hidden rounded-3xl ring-1 ring-line transition-all duration-300 ease-out',
+                hovered !== null && hovered !== i && 'scale-[0.98] blur-[3px] brightness-75',
+              )}
+            >
+              <Pic path={m.backdrop_path} kind="backdrop" alt="" sizes="(min-width:1024px) 33vw, 100vw" className="transition duration-700 group-hover:scale-105" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
+              <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+                <p className="t-display text-xl sm:text-2xl">{m.title}</p>
+                <p className={cn('mt-1 line-clamp-2 text-[13px] text-white/75 transition-all duration-300', hovered === i ? 'max-h-12 opacity-100' : 'max-h-0 opacity-0')}>
+                  {m.overview}
+                </p>
+              </div>
+              {(m.vote_average ?? 0) > 0 && (
+                <span className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
+                  <Star className="h-3 w-3 fill-gold text-gold" aria-hidden /> {m.vote_average!.toFixed(1)}
                 </span>
               )}
-            </p>
-            {q.isError && current.id !== 'mine' ? (
-              <ErrorNote error={q.error} onRetry={() => q.refetch()} className="mt-5" />
-            ) : !film ? (
-              <div className="mt-4 space-y-4" role="status" aria-label="Loading">
-                <div className="skeleton h-[clamp(3rem,7vw,7rem)] w-4/5" />
-                <div className="skeleton h-[clamp(3rem,7vw,7rem)] w-3/5" />
-                <div className="skeleton h-16 w-full max-w-xl" />
-              </div>
-            ) : (
-              <div key={film.id} className="fade-in">
-                <h1 className="t-display mt-3 line-clamp-2 text-balance text-[clamp(2.3rem,5vw,5rem)]">
-                  <Go href={`/movie/${film.id}`} className="transition-colors hover:text-accent">
-                    {film.title}
-                  </Go>
-                </h1>
-                <p className="mt-4 font-mono text-[12px] tracking-wide text-dim">
-                  {year ?? 'TBA'}
-                  {(film.vote_average ?? 0) > 0 && <> · ★ {film.vote_average!.toFixed(1)}</>}
-                  {genres.length > 0 && <> · {genres.join(' / ')}</>}
-                </p>
-                {film.overview && (
-                  <p className="mt-3 line-clamp-3 max-w-xl text-[15px] leading-relaxed text-ink/85">
-                    {film.overview}
-                  </p>
-                )}
-                <div className="mt-6 flex flex-wrap gap-2.5">
-                  <Go
-                    href={`/movie/${film.id}`}
-                    className="btn-solid"
-                    onPointerEnter={() => void qc.prefetchQuery(filmQuery(film.id))}
-                  >
-                    Open the film <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                  </Go>
-                  <button
-                    type="button"
-                    className={cn('btn', inList && 'btn-on')}
-                    aria-pressed={inList}
-                    onClick={() => toggleWatchlist(film)}
-                  >
-                    {inList ? (
-                      <Check className="h-3.5 w-3.5" aria-hidden />
-                    ) : (
-                      <Plus className="h-3.5 w-3.5" aria-hidden />
-                    )}
-                    {inList ? 'On watchlist' : 'Watchlist'}
-                  </button>
-                  <button
-                    type="button"
-                    className={cn('btn', carried && 'btn-on')}
-                    aria-pressed={carried}
-                    onClick={() => carry(film)}
-                  >
-                    <Backpack className="h-3.5 w-3.5" aria-hidden />{' '}
-                    {carried ? 'In pocket' : 'Carry'}
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="mt-5 hidden items-end justify-between gap-6 border-t border-ink/25 pt-4 xl:flex">
-              <p className="t-mono flex flex-wrap items-center gap-x-4 gap-y-1 text-dim">
-                <span className="text-ink">Start anywhere</span>
-                {HOME_GENRE_ROWS.map((g) => (
-                  <Go
-                    key={g}
-                    href={`/discover?g=${g}`}
-                    className="underline-offset-4 hover:text-accent hover:underline"
-                  >
-                    {GENRE_NAMES[g]}
-                  </Go>
-                ))}
-                <Go
-                  href="/recommend/mood"
-                  className="underline-offset-4 hover:text-accent hover:underline"
-                >
-                  By mood
-                </Go>
-                <Go href="/atlas" className="text-accent underline-offset-4 hover:underline">
-                  Whole chart →
-                </Go>
-              </p>
-              <div className="shrink-0 text-right">
-                <ScaleBar />
-                <Credit className="mt-1 text-[13px]" />
-              </div>
-            </div>
-          </Frame>
+            </Go>
+          </li>
+        ))}
+      </ul>
+    </Rise>
+  );
+}
 
-          {/* ---------- the plate: the film's still, framed like an engraving in an atlas ---------- */}
-          <div className="order-1 lg:order-2">
-            {film ? (
-              <figure className="mx-auto w-full max-w-[640px]">
-                <Go
-                  href={`/movie/${film.id}`}
-                  className="group relative block"
-                  aria-label={`Open ${film.title}`}
-                >
-                  <Frame
-                    inner="p-[6px]"
-                    className="shadow-print transition duration-300 group-hover:-translate-x-[2px] group-hover:-translate-y-[2px]"
-                  >
-                    <div className="relative aspect-[16/9] overflow-hidden border border-ink/50 bg-ink/10">
-                      <AnimatePresence initial={false}>
-                        <motion.span
-                          key={film.id}
-                          className="absolute inset-0"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-                        >
-                          <Pic
-                            path={film.backdrop_path ?? film.poster_path}
-                            kind={film.backdrop_path ? 'backdrop' : 'poster'}
-                            alt=""
-                            sizes="(min-width: 1024px) 640px, 92vw"
-                            priority
-                            title={film.title}
-                            className="saturate-[0.85] sepia-[0.3] transition duration-[1200ms] ease-expo group-hover:scale-[1.03] group-hover:saturate-100 group-hover:sepia-0"
-                          />
-                        </motion.span>
-                      </AnimatePresence>
-                      {/* a soft vignette, as on an old print */}
-                      <span
-                        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(40,24,10,0.45)_100%)]"
-                        aria-hidden
-                      />
-                    </div>
-                  </Frame>
-                  {(film.vote_average ?? 0) > 0 && (
-                    // the rating, pressed into the corner like a wax seal
-                    <span className="absolute -bottom-5 -right-3 grid h-[4.25rem] w-[4.25rem] rotate-[-9deg] place-items-center rounded-full bg-accent text-on-accent shadow-print">
-                      <span
-                        className="absolute inset-[4px] rounded-full border border-dashed border-on-accent/60"
-                        aria-hidden
-                      />
-                      <span className="t-display text-[1.35rem] leading-none">
-                        ★{film.vote_average!.toFixed(1)}
-                      </span>
-                    </span>
-                  )}
-                </Go>
-                <figcaption className="t-place mt-3 pr-16 text-[16px] text-dim">
-                  Plate {at + 1}. — {film.title}
-                  {year ? `, ${year}` : ''}
-                </figcaption>
-              </figure>
-            ) : (
-              <div className="skeleton mx-auto aspect-[16/9] w-full max-w-[640px]" />
-            )}
-          </div>
-        </div>
-
-        {/* ---------- channels + reel ---------- */}
-        <div className="border-t border-ink/25 pt-3">
-          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div
-              role="tablist"
-              aria-label="Channel"
-              className="no-scrollbar -mx-1 flex max-w-full gap-1 overflow-x-auto px-1"
+/** Coming soon — a Magic UI Marquee of upcoming releases, pausing on hover. */
+function ComingSoon() {
+  const { list } = useChannel('soon');
+  const films = list.filter((m) => m.backdrop_path && m.release_date).slice(0, 14);
+  if (films.length < 4) return null;
+  return (
+    <Rise>
+      <Head label="Coming soon" title="Releasing next" aside="the next 60 days" href="/recommend/upcoming" link="Calendar" />
+      <div className="mask-x -mx-4 sm:-mx-8 lg:-mx-12">
+        <Marquee pauseOnHover className="[--duration:60s] [--gap:1rem] py-2">
+          {films.map((m) => (
+            <Go
+              key={m.id}
+              href={`/movie/${m.id}`}
+              className="group relative block h-44 w-72 shrink-0 overflow-hidden rounded-2xl ring-1 ring-line"
             >
-              {channels.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={c.id === current.id}
-                  onClick={() => pick(c.id)}
+              <Pic path={m.backdrop_path} kind="backdrop" alt="" sizes="288px" className="transition duration-700 group-hover:scale-105" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 to-transparent" />
+              <span className="absolute left-3 top-3 rounded-full bg-accent px-2.5 py-1 font-mono text-[11px] font-semibold text-on-accent">
+                {formatDate(m.release_date)}
+              </span>
+              <p className="absolute inset-x-0 bottom-0 p-4 font-display text-lg font-semibold leading-tight text-white">{m.title}</p>
+            </Go>
+          ))}
+        </Marquee>
+      </div>
+    </Rise>
+  );
+}
+
+/** Moods — Aceternity Wobble Cards that lean toward the pointer. */
+/**
+ * Mood dial: one tall panel per mood. The one under the pointer (or focus) opens up and
+ * the rest fold into slim coloured spines. Phones get a swipeable row of cards instead.
+ */
+function MoodCards() {
+  const [open, setOpen] = useState(0);
+  return (
+    <Rise>
+      <Head label="Moods" title="How do you want to feel?" aside="Twelve moods. Point at one to open it, press to see the films." href="/recommend/mood" link="All moods" />
+
+      {/* Desktop: the dial */}
+      <ul className="hidden h-[400px] gap-2 lg:flex">
+        {MOODS.map((m, i) => {
+          const Icon = MOOD_ICON[m.id] ?? Sparkles;
+          const on = open === i;
+          return (
+            <li
+              key={m.id}
+              style={moodVars(m)}
+              className={cn(
+                'relative min-w-0 overflow-hidden rounded-3xl border border-line transition-[flex-grow,box-shadow] duration-500 ease-expo',
+                on ? 'mood-ring grow-[9]' : 'grow',
+              )}
+            >
+              <Go
+                href={`/recommend/mood?m=${m.id}`}
+                onMouseEnter={() => setOpen(i)}
+                onFocus={() => setOpen(i)}
+                aria-label={`${m.label}: ${m.blurb}`}
+                className="mood-wash group absolute inset-0 block outline-hidden focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {/* glow that only shows on the open panel */}
+                <span
+                  aria-hidden
                   className={cn(
-                    't-mono shrink-0 rounded-full border px-3 py-1.5 transition',
-                    c.id === current.id
-                      ? 'border-ink bg-ink text-paper'
-                      : 'border-transparent text-dim hover:border-ink/40 hover:text-ink',
+                    'absolute -right-24 -top-24 h-80 w-80 rounded-full blur-3xl transition-opacity duration-500',
+                    on ? 'opacity-60' : 'opacity-0',
+                  )}
+                  style={{ background: 'linear-gradient(135deg, var(--m1), var(--m2))' }}
+                />
+                <span
+                  aria-hidden
+                  className={cn(
+                    't-display pointer-events-none absolute -bottom-6 right-4 text-[11rem] leading-none text-ink/[0.06] transition-opacity duration-300',
+                    on ? 'opacity-100' : 'opacity-0',
                   )}
                 >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-            <p className="t-place ml-auto hidden text-lg text-dim sm:block">
-              {current.line(region, focus !== 'world')} · ← → to browse
-            </p>
-          </div>
-          {list.length === 0 && !q.isError ? (
-            <div className="flex gap-3 overflow-hidden" role="status" aria-label="Loading">
-              {Array.from({ length: 14 }).map((_, i) => (
-                <div key={i} className="skeleton aspect-[2/3] w-[80px] shrink-0 sm:w-[90px]" />
-              ))}
-            </div>
-          ) : (
-            <Reel wheel scroller={strip} label={current.label} className="!pt-3">
-              {list.map((m, i) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-current={i === at}
-                  aria-label={`${m.title}${i === at ? ' (open)' : ''}`}
-                  title={m.title}
-                  onClick={() => (i === at ? go(`/movie/${m.id}`) : setIndex(i))}
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+
+                {/* folded: icon on top, name running down the spine */}
+                <span
                   className={cn(
-                    'relative aspect-[2/3] w-[80px] shrink-0 overflow-hidden border transition duration-300 ease-expo sm:w-[90px]',
-                    i === at
-                      ? '-translate-y-2 border-2 border-accent shadow-print'
-                      : 'border-ink/50 opacity-70 sepia-[0.35] hover:opacity-100 hover:sepia-0',
+                    'absolute inset-0 flex flex-col items-center gap-4 py-5 transition-opacity duration-300',
+                    on ? 'opacity-0' : 'opacity-100',
                   )}
                 >
-                  <Pic path={m.poster_path} kind="poster" alt="" sizes="100px" title={m.title} />
-                  {/* legend number, as on a map key */}
-                  <span
-                    className={cn(
-                      'absolute bottom-0 left-0 px-1 font-mono text-[10px] leading-[1.5]',
-                      i === at ? 'bg-accent text-on-accent' : 'bg-island text-ink',
-                    )}
-                  >
-                    {i + 1}
+                  <span className="mood-solid grid h-9 w-9 shrink-0 place-items-center rounded-full">
+                    <Icon className="h-4 w-4" aria-hidden />
                   </span>
-                </button>
-              ))}
-            </Reel>
-          )}
-        </div>
+                  <span className="vertical t-display whitespace-nowrap text-lg text-ink/80">{m.label}</span>
+                </span>
+
+                {/* open: the full card */}
+                <span
+                  className={cn(
+                    'absolute inset-0 flex w-[min(100%,460px)] min-w-[320px] flex-col justify-between p-7 transition duration-500 ease-expo',
+                    on ? 'translate-y-0 opacity-100 delay-100' : 'pointer-events-none translate-y-3 opacity-0',
+                  )}
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="mood-solid grid h-12 w-12 place-items-center rounded-2xl">
+                      <Icon className="h-6 w-6" aria-hidden />
+                    </span>
+                    <span className="t-mono text-dim">
+                      Mood {String(i + 1).padStart(2, '0')} / {MOODS.length}
+                    </span>
+                  </span>
+                  <span>
+                    <span className="t-display mood-text block pb-1 text-5xl">{m.label}</span>
+                    <span className="mt-2 block max-w-xs text-[15px] text-ink/80">{m.blurb}</span>
+                    <span className="mt-5 flex flex-wrap gap-1.5">
+                      {m.withGenres.slice(0, 3).map((g) => (
+                        <span key={g} className="rounded-full border border-line bg-paper/40 px-2.5 py-1 text-[11px] text-ink/80">
+                          {GENRE_NAMES[g]}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-ink">
+                      See the films
+                      <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" aria-hidden />
+                    </span>
+                  </span>
+                </span>
+              </Go>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Phone and tablet: a row to swipe */}
+      <ul className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:hidden">
+        {MOODS.map((m) => {
+          const Icon = MOOD_ICON[m.id] ?? Sparkles;
+          return (
+            <li key={m.id} style={moodVars(m)} className="w-[210px] shrink-0 snap-start">
+              <Go
+                href={`/recommend/mood?m=${m.id}`}
+                className="mood-wash flex h-[230px] flex-col justify-between rounded-3xl border border-line p-5"
+              >
+                <span className="mood-solid grid h-11 w-11 place-items-center rounded-2xl">
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span>
+                  <span className="t-display mood-text block pb-0.5 text-2xl">{m.label}</span>
+                  <span className="mt-1 block text-[13px] text-ink/75">{m.blurb}</span>
+                </span>
+              </Go>
+            </li>
+          );
+        })}
+      </ul>
+    </Rise>
+  );
+}
+
+function ChannelReel({ id, label, title, aside, href, rank }: { id: ChannelId; label: string; title: string; aside?: string; href?: string; rank?: boolean }) {
+  const { list, isLoading } = useChannel(id);
+  if (!isLoading && !list.length) return null;
+  return (
+    <Rise>
+      <Head label={label} title={title} aside={aside} href={href} />
+      {isLoading ? <ReelSkeleton w="w-[168px]" /> : <PosterReel movies={list.slice(0, 20)} rank={rank} />}
+    </Rise>
+  );
+}
+
+function GenreReel({ genre }: { genre: number }) {
+  const q = useQuery(discoverQuery({ with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 300 }));
+  const films = (q.data?.results ?? []).filter((m) => m.poster_path);
+  if (!q.isLoading && !films.length) return null;
+  return (
+    <Rise>
+      <Head label="Genre" title={GENRE_NAMES[genre]} aside="popular now" href={`/discover?g=${genre}`} />
+      {q.isLoading ? <ReelSkeleton w="w-[168px]" /> : <PosterReel movies={films} />}
+    </Rise>
+  );
+}
+
+/** A strip of the other tools, each with an animated border on hover. */
+function ToolStrip() {
+  const tools = STATIONS.filter((s) => ['swipe', 'together', 'blender', 'timefit', 'dice', 'decades'].includes(s.id));
+  return (
+    <Rise>
+      <Head label="Tools" title="More ways to choose" href="/recommend" link="All fourteen" />
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {tools.map((s) => {
+          const Icon = STATION_ICON[s.id];
+          return (
+            <li key={s.id}>
+              <Go href={s.path} className="panel group relative flex h-full items-center gap-4 overflow-hidden p-4 transition hover:bg-ink/[0.04] sm:p-5">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-line bg-ink/[0.06] text-ink transition group-hover:bg-ink group-hover:text-paper">
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="t-display block text-lg">{s.name}</span>
+                  <span className="block truncate text-[13px] text-dim">{s.place}</span>
+                </span>
+                <span className="opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                  <BorderBeam size={70} duration={5} colorFrom="#ffffff" colorTo="#6e6e74" />
+                </span>
+              </Go>
+            </li>
+          );
+        })}
+      </ul>
+    </Rise>
+  );
+}
+
+/* ---------------------------------------------------------------- Home */
+
+export function Tonight() {
+  const week = useChannel('week');
+  // Arriving here always starts at the top.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0;
+  }, []);
+
+  return (
+    <section ref={ref} className="absolute inset-0 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pb-36 pt-24 md:pb-16 sm:px-8 lg:px-12">
+      <Hero films={week.list} />
+      <div className="mx-auto mt-10 w-full max-w-[1480px] space-y-20 sm:space-y-24">
+        <NowShowing />
+        <InCinemas />
+        <ComingSoon />
+        <ChannelReel id="top" label="All-time" title="The top rated" aside="of all time" href="/discover?sort=rating&votes=5000" rank />
+        <MoodCards />
+        <ChannelReel id="gems" label="Hidden gems" title="Loved, barely seen" href="/recommend/hidden-gems" />
+        <ToolStrip />
+        {HOME_GENRE_ROWS.map((g) => (
+          <GenreReel key={g} genre={g} />
+        ))}
+        <Credit className="pt-6 text-center" />
       </div>
     </section>
   );

@@ -21,10 +21,12 @@ import { providerLink } from '@/lib/tmdb/providers';
 import { formatRuntime } from '@/lib/recommend/time';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
-import { Go } from '@/components/atlas/nav';
-import { ErrorNote, Frame, Pic, Stars } from '@/components/ui/kit';
+import { Go } from '@/components/shell/nav';
+import { ErrorNote, Pic, Stars } from '@/components/ui/kit';
 import { PosterReel } from '@/components/ui/Poster';
-import { CapsuleLayout, CapsuleSkeleton, Chapters } from './parts';
+import { Chapters, PageSkeleton } from './parts';
+import { Lens } from '@/components/ui/lens';
+import { BorderBeam } from '@/components/ui/border-beam';
 import { cn, formatDate, formatMoney, formatVotes, yearOf } from '@/lib/utils';
 import type { MovieSnapshot } from '@/types/app';
 import type {
@@ -43,6 +45,30 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
   const region = useLibrary((s) => s.region);
   const [chapter, setChapter] = useState<Chapter>('story');
 
+  // One scrolling page; the section bar follows what is on screen and jumps on demand.
+  const scroller = useRef<HTMLDivElement>(null);
+  const jump = (c: Chapter, target?: string) => {
+    setChapter(c);
+    scroller.current
+      ?.querySelector(`#${target ?? `film-${c}`}`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const loaded = Boolean(q.data);
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || !loaded) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.filter((e) => e.isIntersecting).pop();
+        const id = hit?.target.getAttribute('data-film-section') as Chapter | null;
+        if (id) setChapter(id);
+      },
+      { root, rootMargin: '-25% 0px -65% 0px' },
+    );
+    root.querySelectorAll('[data-film-section]').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [loaded, id]);
+
   const year = m ? yearOf(m.release_date) : null;
   useEffect(() => {
     if (m) onName(`${m.title}${year ? ` (${year})` : ''}`);
@@ -58,7 +84,7 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
     enabled: Boolean(director),
   });
 
-  if (q.isLoading) return <CapsuleSkeleton />;
+  if (q.isLoading) return <PageSkeleton />;
   if (q.isError || !m) {
     return (
       <div className="grid h-full place-items-center p-8">
@@ -139,151 +165,168 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
     ],
   ];
 
+  const sections: { value: Chapter; label: string; count?: number }[] = [
+    { value: 'story', label: 'Story' },
+    { value: 'cast', label: 'Cast', count: m.credits?.cast.length },
+    { value: 'watch', label: 'Watch' },
+    { value: 'facts', label: 'Facts' },
+    { value: 'more', label: 'More like this' },
+  ];
+
   return (
-    <CapsuleLayout
-      backdrop={<Pic path={m.backdrop_path} kind="backdrop" alt="" sizes="100vw" priority />}
-      side={
-        <>
-          <figure className="mx-auto w-44 sm:w-52 lg:w-full">
-            <div className="relative aspect-[2/3] overflow-hidden border-2 border-ink/80 shadow-print outline outline-1 outline-offset-[5px] outline-ink/40">
-              <Pic
-                path={m.poster_path}
-                kind="poster"
-                alt={`Poster of ${m.title} (${year ?? 'unreleased'})`}
-                sizes="290px"
-                priority
-                title={m.title}
-              />
-            </div>
-            <figcaption className="t-place mt-3 text-center text-[15px] text-dim">
-              Plate I. — {m.title}
-              {year ? `, ${year}` : ''}
-            </figcaption>
-          </figure>
-          <div className="mt-6 hidden lg:block">
-            <FilmActions movie={snapshot} />
+    <div ref={scroller} className="h-full overflow-y-auto overflow-x-hidden overscroll-contain">
+      {/* ------------------------------------------------ Opening shot */}
+      <header className="relative">
+        <div className="absolute inset-x-0 top-0 h-[min(78vh,760px)] overflow-hidden" aria-hidden>
+          <div className="film-backdrop absolute inset-0">
+            <Pic path={m.backdrop_path ?? m.poster_path} kind="backdrop" alt="" sizes="100vw" priority />
           </div>
-        </>
-      }
-    >
-      <Frame as="header" glass className="shrink-0" inner="px-5 py-4 sm:px-7 sm:py-5">
-        <p className="t-mono flex flex-wrap items-center gap-x-3 gap-y-1 text-dim">
-          <span className="bg-accent px-1.5 py-0.5 text-on-accent">
-            ★ {m.vote_average.toFixed(1)}
-          </span>
-          <span>{formatVotes(m.vote_count)} votes</span>
-          {year && <span>{year}</span>}
-          {m.runtime ? <span>{formatRuntime(m.runtime)}</span> : null}
-          <span className="border border-ink/40 px-1.5">{cert ?? 'NR'}</span>
-        </p>
-        <h1 className="t-display mt-3 text-balance text-[clamp(2.3rem,5vw,4.75rem)] lg:line-clamp-2">
-          {m.title}
-        </h1>
-        {m.original_title !== m.title && (
-          <p className="mt-1.5 text-sm text-dim">Original title: {m.original_title}</p>
-        )}
-        {m.tagline && (
-          <p className="t-place mt-2 text-[clamp(1.1rem,1.8vw,1.5rem)] text-ink/75">
-            “{m.tagline}”
-          </p>
-        )}
-      </Frame>
+          <div className="absolute inset-0 bg-gradient-to-t from-paper via-paper/70 to-paper/10" />
+          <div className="absolute inset-0 bg-gradient-to-r from-paper/90 via-paper/30 to-transparent" />
+        </div>
 
-      <div className="mt-5 lg:hidden">
-        <FilmActions movie={snapshot} />
-      </div>
-
-      <div className="mt-5">
-        <Chapters
-          value={chapter}
-          onChange={setChapter}
-          options={[
-            { value: 'story', label: 'Story' },
-            { value: 'cast', label: 'Cast', count: m.credits?.cast.length },
-            { value: 'watch', label: 'Watch' },
-            { value: 'facts', label: 'Facts' },
-            { value: 'more', label: 'More like this' },
-          ]}
-        />
-      </div>
-
-      <div
-        key={chapter}
-        className="fade-in mt-5 pr-1 [overflow-anchor:none] lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
-      >
-        {chapter === 'story' && (
-          <div className="max-w-3xl space-y-6">
-            <p className="text-[17px] leading-relaxed text-ink/90">
-              {m.overview || 'No synopsis yet.'}
+        <div className="relative mx-auto grid max-w-[1400px] gap-8 px-5 pb-8 pt-[min(22vh,200px)] sm:px-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-end lg:gap-14 lg:px-12">
+          <div className="min-w-0">
+            <p className="t-mono flex flex-wrap items-center gap-x-3 gap-y-1 text-dim">
+              {year && <span className="text-ink">{year}</span>}
+              {m.runtime ? <span>{formatRuntime(m.runtime)}</span> : null}
+              <span className="rounded border border-line px-1.5 py-px">{cert ?? 'NR'}</span>
+              <span>{languageName(m.original_language)}</span>
             </p>
-            <ul className="flex flex-wrap gap-1.5" aria-label="Genres">
-              {m.genres.map((g) => (
-                <li key={g.id}>
-                  <Go href={`/discover?g=${g.id}`} className="chip">
-                    {g.name}
-                  </Go>
-                </li>
-              ))}
-            </ul>
-            <dl className="grid gap-x-8 gap-y-2 text-[15px] sm:grid-cols-2">
-              <div>
-                <dt className="t-mono text-dim">Directed by</dt>
-                <dd className="mt-0.5">{directors.length ? people(directors) : '—'}</dd>
-              </div>
-              <div>
-                <dt className="t-mono text-dim">Starring</dt>
-                <dd className="mt-0.5">{cast.length ? people(cast.slice(0, 3)) : '—'}</dd>
-              </div>
-            </dl>
-            {trailer && <Trailer video={trailer} title={m.title} />}
-            {m.belongs_to_collection && (
-              <Go
-                href={`/collection/${m.belongs_to_collection.id}`}
-                className="panel group flex items-center gap-4 p-3 transition hover:border-accent"
+            <h1 className="t-display mt-4 text-balance text-[clamp(2.6rem,6.4vw,6rem)] leading-[0.95] tracking-[-0.04em]">
+              {m.title}
+            </h1>
+            {m.original_title !== m.title && (
+              <p className="mt-2 text-sm text-dim">Original title: {m.original_title}</p>
+            )}
+            {m.tagline && (
+              <p className="mt-4 max-w-2xl text-[clamp(1.05rem,1.7vw,1.4rem)] text-ink/70">{m.tagline}</p>
+            )}
+
+            <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
+              <Score value={m.vote_average} votes={m.vote_count} />
+              <ul className="flex flex-wrap gap-1.5" aria-label="Genres">
+                {m.genres.map((g) => (
+                  <li key={g.id}>
+                    <Go href={`/discover?g=${g.id}`} className="chip">
+                      {g.name}
+                    </Go>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {trailer && (
+              <button
+                type="button"
+                onClick={() => jump('story', 'film-trailer')}
+                className="group mt-7 inline-flex items-center gap-3 rounded-full border border-line bg-ink/[0.04] py-1.5 pl-1.5 pr-5 text-sm font-medium transition hover:border-ink/30 hover:bg-ink/[0.08]"
               >
-                <span className="relative h-20 w-14 shrink-0 overflow-hidden rounded-[2px]">
-                  <Pic
-                    path={m.belongs_to_collection.poster_path}
-                    kind="poster"
-                    alt=""
-                    sizes="56px"
-                  />
+                <span className="grid h-10 w-10 place-items-center rounded-full bg-ink text-paper transition-transform duration-300 group-hover:scale-110">
+                  <Play className="h-4 w-4 translate-x-px fill-current" aria-hidden />
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="t-mono block text-accent">Part of a franchise</span>
-                  <span className="t-display mt-1 block truncate text-2xl">
-                    {m.belongs_to_collection.name}
-                  </span>
-                  <span className="text-sm text-dim">Plan the marathon in release order</span>
-                </span>
-                <ArrowUpRight
-                  className="h-5 w-5 shrink-0 transition group-hover:rotate-45 group-hover:text-accent"
-                  aria-hidden
-                />
-              </Go>
+                Watch the trailer
+              </button>
             )}
           </div>
-        )}
 
-        {chapter === 'cast' &&
-          (cast.length ? (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-x-3 gap-y-5">
+          {/* Poster and your own actions */}
+          <aside className="navbar-panel rounded-3xl p-3 lg:p-3.5">
+            <div className="flex gap-4 lg:block">
+              <figure className="relative w-28 shrink-0 self-start overflow-hidden rounded-2xl ring-1 ring-line sm:w-36 lg:w-full">
+                <Lens zoomFactor={1.6} lensSize={150} ariaLabel={`Zoom into the poster of ${m.title}`}>
+                  <div className="relative aspect-[2/3]">
+                    <Pic
+                      path={m.poster_path}
+                      kind="poster"
+                      alt={`Poster of ${m.title} (${year ?? 'unreleased'})`}
+                      sizes="290px"
+                      priority
+                      title={m.title}
+                    />
+                  </div>
+                </Lens>
+                <BorderBeam size={120} duration={9} colorFrom="#ffffff" colorTo="#6e6e74" borderWidth={1.5} />
+              </figure>
+              <div className="min-w-0 flex-1 lg:mt-4 lg:px-1 lg:pb-1">
+                <FilmActions movie={snapshot} />
+              </div>
+            </div>
+          </aside>
+        </div>
+      </header>
+
+      {/* ------------------------------------------------ Section bar (sticks under the header) */}
+      <div className="sticky top-[68px] z-20 mx-auto max-w-[1400px] px-5 py-3 sm:top-[76px] sm:px-8 lg:px-12">
+        <div className="inline-block max-w-full rounded-full bg-paper/80 backdrop-blur-xl">
+          <Chapters value={chapter} onChange={(c) => jump(c)} options={sections} />
+        </div>
+      </div>
+
+      {/* ------------------------------------------------ The film, top to bottom */}
+      <div className="mx-auto max-w-[1400px] space-y-20 px-5 pb-24 pt-6 sm:px-8 lg:px-12">
+        <Sec id="story" label="Story" title="What it is about">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14">
+            <div>
+              <p className="text-[clamp(1.1rem,1.6vw,1.4rem)] leading-relaxed text-ink/90">
+                {m.overview || 'No synopsis yet.'}
+              </p>
+              <dl className="mt-8 grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2">
+                <div className="bg-island p-4">
+                  <dt className="t-mono text-dim">Directed by</dt>
+                  <dd className="mt-1.5 text-[15px]">{directors.length ? people(directors) : '—'}</dd>
+                </div>
+                <div className="bg-island p-4">
+                  <dt className="t-mono text-dim">Starring</dt>
+                  <dd className="mt-1.5 text-[15px]">{cast.length ? people(cast.slice(0, 3)) : '—'}</dd>
+                </div>
+              </dl>
+              {m.belongs_to_collection && (
+                <Go
+                  href={`/collection/${m.belongs_to_collection.id}`}
+                  className="panel group mt-4 flex items-center gap-4 p-3 transition hover:border-ink/40"
+                >
+                  <span className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl">
+                    <Pic path={m.belongs_to_collection.poster_path} kind="poster" alt="" sizes="56px" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="t-mono block text-dim">Part of a franchise</span>
+                    <span className="t-display mt-1 block truncate text-2xl">{m.belongs_to_collection.name}</span>
+                    <span className="text-sm text-dim">Plan the marathon in release order</span>
+                  </span>
+                  <ArrowUpRight className="h-5 w-5 shrink-0 transition group-hover:rotate-45" aria-hidden />
+                </Go>
+              )}
+            </div>
+            <div id="film-trailer" className="scroll-mt-40">
+              {trailer ? (
+                <Trailer video={trailer} title={m.title} />
+              ) : (
+                <div className="relative aspect-video overflow-hidden rounded-2xl border border-line">
+                  <Pic path={m.backdrop_path} kind="backdrop" alt="" sizes="700px" />
+                </div>
+              )}
+            </div>
+          </div>
+        </Sec>
+
+        <Sec id="cast" label="Cast" title="Who is in it" aside={cast.length ? `${m.credits?.cast.length} credited` : undefined}>
+          {cast.length ? (
+            <ul className="no-scrollbar -mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
               {cast.map((c) => (
-                <li key={c.id}>
+                <li key={c.id} className="w-[132px] shrink-0 snap-start">
                   <Go href={`/person/${c.id}`} className="group block">
-                    <span className="relative block aspect-[3/4] overflow-hidden rounded-[3px] border border-ink/25 transition group-hover:border-accent">
+                    <span className="relative block aspect-[3/4] overflow-hidden rounded-2xl ring-1 ring-line transition duration-300 group-hover:-translate-y-1 group-hover:ring-ink/40">
                       <Pic
                         path={c.profile_path}
                         kind="profile"
                         alt={`Photo of ${c.name}`}
-                        sizes="130px"
+                        sizes="140px"
                         title={c.name}
                         className="grayscale transition duration-500 group-hover:scale-105 group-hover:grayscale-0"
                       />
                     </span>
-                    <span className="mt-1.5 block truncate text-[13px] font-semibold group-hover:text-accent">
-                      {c.name}
-                    </span>
+                    <span className="mt-2 block truncate text-[13.5px] font-semibold">{c.name}</span>
                     <span className="block truncate text-[12px] text-dim">{c.character}</span>
                   </Go>
                 </li>
@@ -291,55 +334,47 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
             </ul>
           ) : (
             <p className="text-dim">No cast listed yet.</p>
-          ))}
+          )}
+        </Sec>
 
-        {chapter === 'watch' && (
-          <div className="max-w-2xl space-y-6">
+        <Sec id="watch" label="Watch" title="Where to watch">
+          <div className="max-w-2xl">
             <WhereToWatch
               providers={m['watch/providers']?.results ?? {}}
               region={region}
               title={m.title}
               year={year}
             />
-            {trailer && <Trailer video={trailer} title={m.title} />}
           </div>
-        )}
+        </Sec>
 
-        {chapter === 'facts' && (
-          <div className="max-w-3xl">
-            <dl className="border-t border-ink/20">
-              {facts.map(([k, v]) => (
-                <div
-                  key={k}
-                  className="grid grid-cols-[8.5rem_1fr] gap-4 border-b border-ink/15 py-2.5 text-[15px]"
-                >
-                  <dt className="t-mono pt-0.5 text-dim">{k}</dt>
-                  <dd className="min-w-0">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            {keywords.length > 0 && (
-              <>
-                <p className="t-mono mt-7 text-dim">Themes — tap one to find more like it</p>
-                <ul className="mt-3 flex flex-wrap gap-1.5">
-                  {keywords.map((k) => (
-                    <li key={k.id}>
-                      <Go
-                        href={`/discover?kw=${encodeURIComponent(`${k.id}:${k.name}`)}`}
-                        className="chip"
-                      >
-                        #{k.name}
-                      </Go>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
+        <Sec id="facts" label="Facts" title="The details">
+          <dl className="grid gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+            {facts.map(([k, v]) => (
+              <div key={k} className="bg-island p-4">
+                <dt className="t-mono text-dim">{k}</dt>
+                <dd className="mt-1.5 min-w-0 text-[15px]">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {keywords.length > 0 && (
+            <>
+              <p className="t-mono mt-8 text-dim">Themes — tap one to find more like it</p>
+              <ul className="mt-3 flex flex-wrap gap-1.5">
+                {keywords.map((k) => (
+                  <li key={k.id}>
+                    <Go href={`/discover?kw=${encodeURIComponent(`${k.id}:${k.name}`)}`} className="chip">
+                      #{k.name}
+                    </Go>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Sec>
 
-        {chapter === 'more' && (
-          <div className="space-y-9 px-3">
+        <Sec id="more" label="More" title="Keep going">
+          <div className="space-y-10">
             <PosterReel title="If you liked this" movies={recs} />
             <PosterReel title="Similar films" movies={similar} />
             {director && (
@@ -347,10 +382,7 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
                 title={`More from ${director.name}`}
                 movies={directorMovies}
                 action={
-                  <Go
-                    href={`/person/${director.id}`}
-                    className="t-mono text-accent underline-offset-4 hover:underline"
-                  >
+                  <Go href={`/person/${director.id}`} className="t-mono text-dim underline-offset-4 hover:text-ink hover:underline">
                     Filmography →
                   </Go>
                 }
@@ -360,9 +392,73 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
               <p className="text-dim">Nothing related is listed for this film yet.</p>
             )}
           </div>
-        )}
+        </Sec>
       </div>
-    </CapsuleLayout>
+    </div>
+  );
+}
+
+/** One section of the film page: a small label, a title, and the content. */
+function Sec({
+  id,
+  label,
+  title,
+  aside,
+  children,
+}: {
+  id: Chapter;
+  label: string;
+  title: string;
+  aside?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={`film-${id}`} data-film-section={id} className="scroll-mt-40" aria-labelledby={`film-${id}-h`}>
+      <div className="mb-7 flex items-end gap-4">
+        <div>
+          <p className="t-mono text-dim">{label}</p>
+          <h2 id={`film-${id}-h`} className="t-display mt-2 text-[clamp(1.7rem,3vw,2.6rem)]">
+            {title}
+          </h2>
+        </div>
+        <span className="mb-2.5 h-px flex-1 bg-line" aria-hidden />
+        {aside && <span className="t-mono mb-1 text-dim">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** The TMDB score as a ring. */
+function Score({ value, votes }: { value: number; votes: number }) {
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  const has = votes > 0;
+  return (
+    <div className="flex items-center gap-3">
+      <span className="relative grid h-14 w-14 place-items-center">
+        <svg viewBox="0 0 52 52" className="absolute inset-0 -rotate-90" aria-hidden>
+          <circle cx="26" cy="26" r={r} fill="none" stroke="var(--line)" strokeWidth="3" />
+          <circle
+            cx="26"
+            cy="26"
+            r={r}
+            fill="none"
+            stroke="var(--gold)"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - (has ? value / 10 : 0))}
+            className="transition-[stroke-dashoffset] duration-1000 ease-expo"
+          />
+        </svg>
+        <span className="t-display text-[17px]">{has ? value.toFixed(1) : '—'}</span>
+      </span>
+      <span className="text-[13px] leading-tight">
+        <span className="block font-medium">TMDB score</span>
+        <span className="text-dim">{has ? `${formatVotes(votes)} votes` : 'not rated yet'}</span>
+      </span>
+    </div>
   );
 }
 
@@ -482,7 +578,7 @@ function FilmActions({ movie }: { movie: MovieSnapshot }) {
           {listsOpen && (
             <div
               role="menu"
-              className="panel absolute left-0 top-[calc(100%+6px)] z-30 w-64 p-2 shadow-[4px_4px_0_rgb(0_0_0/0.7)]"
+              className="panel absolute left-0 top-[calc(100%+6px)] z-30 w-64 p-2 shadow-[0_30px_60px_-24px_rgba(0,0,0,0.9)]"
             >
               {lib.lists.length === 0 && (
                 <p className="px-2 py-2 text-sm text-dim">No lists yet — create one below.</p>
@@ -496,7 +592,7 @@ function FilmActions({ movie }: { movie: MovieSnapshot }) {
                     role="menuitemcheckbox"
                     aria-checked={has}
                     onClick={() => lib.toggleInList(l.id, movie)}
-                    className="flex w-full items-center justify-between rounded-[3px] px-2 py-2 text-left text-sm hover:bg-ink/10"
+                    className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm hover:bg-ink/10"
                   >
                     {l.name}
                     {has && <Check className="h-4 w-4 text-accent" aria-hidden />}
@@ -504,7 +600,7 @@ function FilmActions({ movie }: { movie: MovieSnapshot }) {
                 );
               })}
               <form
-                className="mt-1 flex items-end gap-2 border-t border-ink/15 px-1 pt-2"
+                className="mt-1 flex items-end gap-2 border-t border-line px-1 pt-2"
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!newList.trim()) return;
@@ -595,12 +691,12 @@ function WhereToWatch({
         <span className="t-place text-lg text-dim">in {regionName(region)}</span>
       </div>
       {!data ? (
-        <p className="border-t border-ink/20 pt-4 text-[15px] text-dim">
+        <p className="border-t border-line pt-4 text-[15px] text-dim">
           Not streaming, renting or selling in {regionName(region)} right now. You can switch region
-          from the top bar of the chart.
+          from the top bar.
         </p>
       ) : (
-        <div className="divide-y divide-ink/15 border-y border-ink/20">
+        <div className="divide-y divide-ink/15 border-y border-line">
           {GROUPS.map(({ key, label }) => {
             const list = (data[key] ?? []) as WatchProvider[];
             if (!list.length) return null;
@@ -616,7 +712,7 @@ function WhereToWatch({
                         target="_blank"
                         rel="noopener noreferrer"
                         title={`${label} on ${p.provider_name}: opens ${p.provider_name} in a new tab`}
-                        className="group flex items-center gap-2 border border-ink/40 bg-island py-1 pl-1 pr-2.5 transition hover:-translate-y-0.5 hover:border-accent"
+                        className="group flex items-center gap-2 border border-line bg-island py-1 pl-1 pr-2.5 transition hover:-translate-y-0.5 hover:border-accent"
                       >
                         <Pic
                           path={p.logo_path}
@@ -625,7 +721,7 @@ function WhereToWatch({
                           fill={false}
                           width={30}
                           height={30}
-                          className="rounded-[4px]"
+                          className="rounded-xl"
                         />
                         <span className="text-[14px] leading-tight group-hover:text-accent">
                           {p.provider_name}
@@ -663,7 +759,7 @@ function Trailer({ video, title }: { video: Video; title: string }) {
   const [play, setPlay] = useState(false);
   return (
     <figure className="max-w-2xl">
-      <div className="relative aspect-video overflow-hidden rounded-[4px] border border-ink/30 bg-island">
+      <div className="relative aspect-video overflow-hidden rounded-xl border border-line bg-island">
         {play ? (
           <iframe
             className="absolute inset-0 h-full w-full"
@@ -688,7 +784,7 @@ function Trailer({ video, title }: { video: Video; title: string }) {
               height={360}
               className="absolute inset-0 h-full w-full object-cover opacity-60 transition duration-700 group-hover:scale-105 group-hover:opacity-85"
             />
-            <span className="relative flex items-center gap-3 border border-accent bg-accent px-5 py-3 text-on-accent shadow-[4px_4px_0_rgb(0_0_0/0.8)] transition group-hover:-translate-x-0.5 group-hover:-translate-y-0.5">
+            <span className="relative flex items-center gap-3 rounded-full bg-accent py-2 pl-2 pr-5 text-on-accent shadow-[0_30px_60px_-24px_rgba(0,0,0,0.9)] transition duration-300 group-hover:scale-105">
               <Play className="h-5 w-5 fill-current" aria-hidden />
               <span className="t-mono font-semibold">Play trailer</span>
             </span>

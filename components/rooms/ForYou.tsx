@@ -9,8 +9,8 @@ import { librarySignals, selectSeeds } from '@/lib/recommend/feed';
 import { fetchFeatures, fetchSeed, recommend } from '@/lib/recommend/pipeline';
 import { featuresFromDetails } from '@/lib/recommend/features';
 import { buildProfile } from '@/lib/recommend/profile';
-import { Go } from '@/components/atlas/nav';
-import { EmptyNote, ErrorNote, GridSkeleton, Room } from '@/components/ui/kit';
+import { Go } from '@/components/shell/nav';
+import { EmptyNote, ErrorNote, GridSkeleton, Pic, Room } from '@/components/ui/kit';
 import { ScoredGrid, featureToCard } from '@/components/ui/Poster';
 import type { MovieDetails } from '@/types/tmdb';
 
@@ -46,6 +46,7 @@ export function ForYou() {
   const signature = seeds.map((s) => `${s.id}:${s.weight.toFixed(2)}`).join(',');
   const positives = seeds.filter((s) => s.weight > 0);
   const negatives = seeds.filter((s) => s.weight < 0);
+  const taste = positives.map((s) => lib.movies[s.id]).filter(Boolean).slice(0, 16);
 
   const q = useQuery({
     queryKey: ['for-you', signature, round, region, focus],
@@ -106,13 +107,52 @@ export function ForYou() {
         )
       }
     >
+      {/* What the feed is reading: the numbers, and the films themselves. */}
+      {lib.hydrated && positives.length > 0 && (
+        <section
+          aria-label="Your taste signals"
+          className="mb-10 grid gap-px overflow-hidden rounded-3xl border border-line bg-line lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]"
+        >
+          <dl className="grid grid-cols-3 gap-px bg-line">
+            {(
+              [
+                [positives.length, 'Pulling closer'],
+                [negatives.length, 'Pushing away'],
+                [signals.length, 'Signals in all'],
+              ] as [number, string][]
+            ).map(([n, l]) => (
+              <div key={l} className="bg-island p-5">
+                <dd className="t-display text-[clamp(2rem,4vw,3.2rem)] leading-none tracking-[-0.04em]">{n}</dd>
+                <dt className="t-mono mt-3 text-dim">{l}</dt>
+              </div>
+            ))}
+          </dl>
+          <div className="min-w-0 bg-island p-5">
+            <p className="t-mono text-dim">Reading from</p>
+            <ul className="no-scrollbar mask-x mt-3 flex gap-2 overflow-x-auto px-1">
+              {taste.map((m) => (
+                <li key={m.id} className="w-[52px] shrink-0">
+                  <Go
+                    href={`/movie/${m.id}`}
+                    title={m.title}
+                    className="relative block aspect-[2/3] overflow-hidden rounded-lg ring-1 ring-line transition duration-300 hover:-translate-y-1 hover:ring-ink/40"
+                  >
+                    <Pic path={m.poster_path} kind="poster" alt={m.title} sizes="52px" />
+                  </Go>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
+
       {!lib.hydrated ? (
         <GridSkeleton />
       ) : !positives.length ? (
         <EmptyNote title="Teach it your taste">
           Add a few films to your watchlist, rate ones you’ve seen, or spend two minutes on{' '}
-          <Go className="text-accent underline underline-offset-4" href="/recommend/swipe">
-            Swipe island
+          <Go className="text-ink underline underline-offset-4" href="/recommend/swipe">
+            Swipe
           </Go>
           . This feed builds itself from those signals.
         </EmptyNote>
@@ -122,12 +162,21 @@ export function ForYou() {
         <ErrorNote error={q.error} onRetry={() => q.refetch()} />
       ) : !q.data?.length ? (
         <EmptyNote title="Out of fresh picks">
-          Ask for fresh picks again, or add more signals to your shelf.
+          Ask for fresh picks again, or add more signals to your library.
         </EmptyNote>
       ) : (
-        <ScoredGrid
-          items={q.data.map((s) => ({ movie: featureToCard(s.features), reasons: s.reasons }))}
-        />
+        <>
+          <div className="mb-7 flex items-end gap-4">
+            <div>
+              <p className="t-mono text-dim">Picked for you</p>
+              <h2 className="t-display mt-2 text-[clamp(1.7rem,3vw,2.6rem)]">{q.data.length} films, best match first</h2>
+            </div>
+            <span className="mb-2.5 h-px flex-1 bg-line" aria-hidden />
+          </div>
+          <ScoredGrid
+            items={q.data.map((s) => ({ movie: featureToCard(s.features), reasons: s.reasons }))}
+          />
+        </>
       )}
     </Room>
   );

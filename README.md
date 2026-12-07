@@ -1,6 +1,6 @@
 # CineSphere
 
-A 3D, liquid-glass movie recommendation website covering films from the silent era to upcoming releases, in every genre and language. Built with Next.js 14 (App Router), TypeScript, Tailwind, React Query, Zustand, react-three-fiber and framer-motion, on top of the TMDB API.
+A movie recommendation website covering films from the silent era to upcoming releases, in every genre and language. Built with Next.js 14 (App Router), TypeScript, Tailwind v4, React Query, Zustand and Motion, on top of the TMDB API.
 
 ## Features
 
@@ -9,14 +9,15 @@ A 3D, liquid-glass movie recommendation website covering films from the silent e
 - **Movie / person / collection pages** with trailer, where to watch (JustWatch), cast and crew, keywords, franchise banner, similar, recommended and "more from this director". Each page has SEO metadata and JSON-LD.
 - **Recommendation tools**: For You, Mood picker, Because You Liked (taste blender), Swipe mode, Time fit, Watch together, Hidden gems, Decade time machine, Surprise me, Marathon planner, Upcoming calendar.
 - **Library**: watchlist, seen, rated, not interested, custom lists, sort/filter, JSON export/import, and stats (hours watched, top genres/decades/directors). Everything is stored in `localStorage`, with every read and write wrapped in try/catch.
-- **Design: the Atlas.** There are no pages to scroll between. The whole site is one chart drawn like a printed sea map, and each tool is an island on it.
-  - **Travel, not navigation.** Every URL still works and can be shared, but moving between places flies a camera across the chart. It pulls back mid-flight so you see the sea you cross, then lands and the place fades in over its island. `M` opens the whole chart, `Shift + arrows` sail to the neighbouring island, and the bottom navigator shows where you are.
-  - **Projection room.** A film, person or franchise opens on top like a camera iris from the point you clicked, with the lights down (night theme). Inside, content is split into chapters (Story / Cast / Watch / Facts / More, keys 1–5) instead of one long page. Walking film → actor → film builds a trail you can step back along, and `Esc` returns you to the exact island you left, filters intact.
-  - **Pocket.** Drag any poster onto the Pocket (or press its backpack button) to carry films between places, then pour them into the Blender or Together. Posters can also be dropped straight onto those pickers.
-  - **Tonight (home).** A single-screen "needle" browser: pick a channel (trending, in cinemas, coming soon, all-time, hidden gems, your list), run along the reel with ← → or the mouse wheel, and the sphere shows the film under the needle.
-  - **Spyglass.** Search is a lens laid over wherever you are (`/` or Ctrl/⌘+K).
-  - Warm paper chart with ink hairlines and one vermilion accent (Big Shoulders Display, Instrument Sans/Serif, JetBrains Mono), plus a night chart. Places load lazily the first time you land on them and stay mounted after, so their state survives.
-  - The previous UI is kept in `_legacy_ui_2026-11-11/` for reference. It is excluded from builds and can be deleted.
+- **Design: "Projector".** A premium, minimal dark interface in black and charcoal (light theme in Settings). The background is an interactive dot-field canvas that lights up under the pointer, and the navbar is one floating capsule with a Tools panel. Built from component libraries:
+  - **Aceternity UI**: 3D poster-wall hero, spotlight, flip words, wobble cards, mood dial.
+  - **Magic UI**: magic cards, border beam, marquee, number ticker, aurora text, shimmer button, lens.
+  - **Motion Primitives**: text effects, in-view reveals, animated groups, poster tilt and spotlight.
+  - **OriginKit**: the masthead loader shown once per session.
+  - One persistent stage: every URL works and can be shared, screens load lazily and stay mounted so filters and scroll survive. `M` opens all tools, `Shift + arrows` move between screens, `/` or Ctrl/⌘+K searches, `?` lists every shortcut.
+  - A film, person or franchise opens on top of the current screen, split into sections (keys 1–5). Walking film → actor → film builds a trail you can step back along.
+  - **Pocket**: drag any poster onto the Pocket to carry films between screens, then pour them into the Taste Blender or Together.
+  - Tokens and theme live in `app/globals.css` (Tailwind v4, CSS-first). Add more components with `npx shadcn@latest add @magicui/<name>` (registries are in `components.json`). `.mcp.json` holds the MCP servers for these libraries and is git-ignored because it contains API keys.
 
 ## Setup
 
@@ -82,12 +83,12 @@ Images load directly from `image.tmdb.org` through a custom `next/image` loader.
 
 ```
 app/[[...slug]]     one catch-all route: metadata + JSON-LD only
-  layout.tsx         mounts the persistent <Atlas /> stage
+  layout.tsx         mounts the persistent <Stage />
   api/tmdb/[...path] secure TMDB proxy
-components/atlas/    chart, camera, navigator, pocket, spyglass, routing
-components/rooms/    one component per place (island)
+components/shell/    stage, top bar, dock, tools index, pocket, search, routing
+components/rooms/    one component per screen
 components/capsule/  film / person / franchise projection room
-components/ui/       kit (images, states, controls) and posters
+components/ui/       kit, posters and the installed library components
 config/              moods.ts, genres, pinned languages, regions, site
 lib/tmdb/            typed client, server API, discover filter model
 lib/recommend/       pure, unit-tested scoring engine + browser pipeline

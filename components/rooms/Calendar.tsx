@@ -6,7 +6,7 @@ import { BellPlus, BellRing } from 'lucide-react';
 import { api } from '@/lib/tmdb/browser';
 import { useLibrary } from '@/store/library';
 import { regionName } from '@/config/regions';
-import { Go } from '@/components/atlas/nav';
+import { Go } from '@/components/shell/nav';
 import { EmptyNote, ErrorNote, GridSkeleton, Pic, Room, Seg } from '@/components/ui/kit';
 import { addDays, cn, isoDate } from '@/lib/utils';
 import type { MovieSummary, Paginated } from '@/types/tmdb';
@@ -49,7 +49,11 @@ export function Calendar() {
         ),
       );
       const all = [first, ...rest].flatMap((p) => p?.results ?? []);
-      return Array.from(new Map(all.map((m) => [m.id, m])).values()).filter((m) => m.release_date);
+      const from = isoDate(today);
+      // Re-releases of old films carry their original date: they do not belong on a calendar of what is next.
+      return Array.from(new Map(all.map((m) => [m.id, m])).values()).filter(
+        (m) => m.release_date && m.release_date >= from,
+      );
     },
   });
 
@@ -87,21 +91,21 @@ export function Calendar() {
       ) : q.isError ? (
         <ErrorNote error={q.error} onRetry={() => q.refetch()} />
       ) : !groups.length ? (
-        <EmptyNote title="Calm seas">
+        <EmptyNote title="Nothing scheduled">
           No releases are listed for this region yet. Try another region.
         </EmptyNote>
       ) : (
-        <ol className="space-y-10">
+        <ol className="space-y-8">
           {groups.map(([key, movies]) => (
-            <li key={key} className="grid gap-x-8 gap-y-3 lg:grid-cols-[190px_1fr]">
-              <div className="flex items-baseline gap-3 lg:sticky lg:top-20 lg:block lg:h-fit">
+            <li key={key} className="grid gap-x-10 gap-y-4 border-t border-line pt-8 first:border-0 first:pt-0 lg:grid-cols-[180px_minmax(0,1fr)]">
+              <div className="flex items-baseline gap-3 lg:sticky lg:top-24 lg:block lg:h-fit">
                 {group === 'week' ? (
                   <>
-                    <p className="t-mono text-accent">Week of</p>
+                    <p className="t-mono text-dim">Week of</p>
                     <p className="t-display text-5xl lg:mt-1 lg:text-7xl">
                       {fmt(key, { day: '2-digit' })}
                     </p>
-                    <p className="t-place text-xl text-dim">
+                    <p className="text-[15px] text-dim">
                       {fmt(key, { month: 'long', year: 'numeric' })}
                     </p>
                   </>
@@ -110,21 +114,18 @@ export function Calendar() {
                     <p className="t-display text-5xl lg:text-7xl">
                       {fmt(`${key}-01`, { month: 'short' })}
                     </p>
-                    <p className="t-place text-xl text-dim">{key.slice(0, 4)}</p>
+                    <p className="text-[15px] text-dim">{key.slice(0, 4)}</p>
                   </>
                 )}
               </div>
-              <ul className="border-t border-ink/25">
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {movies.map((m) => {
                   const on = Boolean(watchlist[m.id]?.tags.includes('Upcoming'));
                   return (
-                    <li
-                      key={m.id}
-                      className="grid grid-cols-[2.75rem_1fr_auto] items-center gap-4 border-b border-ink/15 py-2.5 sm:grid-cols-[2.75rem_4.5rem_1fr_auto]"
-                    >
+                    <li key={m.id} className="group relative">
                       <Go
                         href={`/movie/${m.id}`}
-                        className="relative aspect-[2/3] overflow-hidden rounded-[2px] border border-ink/25"
+                        className="relative block aspect-[2/3] overflow-hidden rounded-2xl bg-island ring-1 ring-line transition duration-500 ease-expo group-hover:-translate-y-1 group-hover:ring-ink/40"
                         tabIndex={-1}
                         aria-hidden
                       >
@@ -132,39 +133,39 @@ export function Calendar() {
                           path={m.poster_path}
                           kind="poster"
                           alt=""
-                          sizes="44px"
+                          sizes="220px"
                           title={m.title}
+                          className="transition duration-700 ease-expo group-hover:scale-105"
                         />
-                      </Go>
-                      <span className="hidden font-mono text-[11px] uppercase tabular-nums text-dim sm:block">
-                        {fmt(m.release_date, { day: '2-digit', month: 'short' })}
-                      </span>
-                      <Go href={`/movie/${m.id}`} className="min-w-0">
-                        <span className="block truncate text-[17px] font-medium hover:text-accent">
-                          {m.title}
-                        </span>
-                        <span className="font-mono text-[10.5px] uppercase text-dim sm:hidden">
-                          {fmt(m.release_date, { day: '2-digit', month: 'short' })}
+                        {/* the date, like a page torn from a calendar */}
+                        <span className="absolute left-2.5 top-2.5 overflow-hidden rounded-xl bg-white text-center text-black shadow-lg">
+                          <span className="block bg-black/85 px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-white">
+                            {fmt(m.release_date, { month: 'short' })}
+                          </span>
+                          <span className="t-display block px-2.5 pb-1 pt-0.5 text-xl leading-none">
+                            {fmt(m.release_date, { day: '2-digit' })}
+                          </span>
                         </span>
                       </Go>
                       <button
                         type="button"
                         aria-pressed={on}
                         onClick={() => (on ? remove(m.id) : add(m, ['Upcoming']))}
-                        className={cn('btn btn-sm', on && 'border-accent bg-accent text-on-accent')}
-                        aria-label={
-                          on ? `Stop reminding me about ${m.title}` : `Remind me about ${m.title}`
-                        }
-                      >
-                        {on ? (
-                          <BellRing className="h-3.5 w-3.5" aria-hidden />
-                        ) : (
-                          <BellPlus className="h-3.5 w-3.5" aria-hidden />
+                        className={cn(
+                          'absolute right-2.5 top-2.5 grid h-9 w-9 place-items-center rounded-full backdrop-blur-md transition duration-300 hover:scale-110',
+                          on ? 'bg-white text-black' : 'bg-black/55 text-white hover:bg-black/80',
                         )}
-                        <span className="hidden sm:inline">
-                          {on ? 'On watchlist' : 'Remind me'}
-                        </span>
+                        aria-label={on ? `Stop reminding me about ${m.title}` : `Remind me about ${m.title}`}
+                        title={on ? 'On your watchlist' : 'Remind me'}
+                      >
+                        {on ? <BellRing className="h-4 w-4" aria-hidden /> : <BellPlus className="h-4 w-4" aria-hidden />}
                       </button>
+                      <Go href={`/movie/${m.id}`} className="mt-2.5 block">
+                        <span className="line-clamp-2 text-[14px] font-medium leading-snug">{m.title}</span>
+                        <span className="mt-1 block font-mono text-[10.5px] uppercase tracking-wide text-dim">
+                          {fmt(m.release_date, { weekday: 'short', day: '2-digit', month: 'short' })}
+                        </span>
+                      </Go>
                     </li>
                   );
                 })}

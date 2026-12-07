@@ -7,7 +7,7 @@ import { siteUrl, yearOf } from '@/lib/utils';
 
 /**
  * Every address resolves here. The interface itself lives in the root layout
- * (`<Atlas />`) and never unmounts; this route only supplies what a crawler or a
+ * (`<Stage />`) and never unmounts; this route only supplies what a crawler or a
  * link preview needs for the address that was loaded: metadata and JSON-LD.
  */
 
@@ -15,14 +15,14 @@ export const revalidate = 3600;
 
 const PLACES: Record<string, { title: string; description: string }> = {
   discover: {
-    title: 'Archive',
+    title: 'Discover',
     description:
       'Filter every film by genre, year, rating, runtime, language, streaming service, cast, crew and more.',
   },
-  library: { title: 'Shelf', description: 'Your watchlist, seen list, ratings and custom lists.' },
-  atlas: { title: 'The chart', description: 'Every way to find a film, laid out as one map.' },
+  library: { title: 'Library', description: 'Your watchlist, seen list, ratings and custom lists.' },
+  atlas: { title: 'All tools', description: 'Every way to find a film, on one screen.' },
   recommend: {
-    title: 'The chart',
+    title: 'All tools',
     description:
       'Mood picker, taste blender, swipe mode, watch together, hidden gems and more ways to find a film.',
   },
@@ -37,7 +37,7 @@ const PLACES: Record<string, { title: string; description: string }> = {
     description: 'A feed built from your watchlist, ratings and swipes.',
   },
   'recommend/taste': {
-    title: 'Blender',
+    title: 'Taste Blender',
     description: 'Blend three to ten favourite films into one taste profile.',
   },
   'recommend/swipe': {
@@ -57,7 +57,7 @@ const PLACES: Record<string, { title: string; description: string }> = {
     description: 'Brilliant films hardly anyone has seen.',
   },
   'recommend/decades': { title: 'Time Machine', description: 'The best of any decade or year.' },
-  'recommend/surprise': { title: 'Dice', description: 'One random pick. Roll again.' },
+  'recommend/surprise': { title: 'Surprise Me', description: 'One random pick. Roll again.' },
   'recommend/marathon': {
     title: 'Marathons',
     description: 'Franchises in release order, with runtime and progress.',
@@ -132,7 +132,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       alternates: { canonical: `/${path}` },
       robots: path === 'search' ? { index: false } : undefined,
     };
-  return { title: 'Uncharted waters', robots: { index: false } };
+  return { title: 'Page not found', robots: { index: false } };
 }
 
 export default async function Page({ params }: Params) {

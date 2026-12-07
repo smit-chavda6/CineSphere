@@ -77,14 +77,14 @@ export function Together() {
     >
       <div className="grid gap-x-10 gap-y-10 md:grid-cols-2">
         {people.map((p, i) => (
-          <fieldset key={i} className="panel min-w-0 p-5">
+          <fieldset key={i} className="panel min-w-0 p-5 transition-colors focus-within:border-ink/30 sm:p-6">
             <legend className="sr-only">Person {i + 1}</legend>
             <div className="mb-4 flex items-center gap-3">
-              <span className="t-mono text-accent">{String(i + 1).padStart(2, '0')}</span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink font-mono text-xs font-semibold text-paper">{String(i + 1).padStart(2, '0')}</span>
               <label className="min-w-0 flex-1">
                 <span className="sr-only">Name of person {i + 1}</span>
                 <input
-                  className="t-display w-full bg-transparent text-3xl text-ink focus:text-accent focus:outline-none"
+                  className="t-display w-full rounded-lg bg-transparent px-1 text-3xl text-ink transition focus:bg-ink/[0.06] focus:outline-hidden"
                   value={p.name}
                   onChange={(e) => update(i, { name: e.target.value })}
                   maxLength={18}

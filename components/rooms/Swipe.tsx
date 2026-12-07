@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Undo2 } from 'lucide-react';
+import { ArrowRight, Bookmark, Eye, Heart, Undo2, X } from 'lucide-react';
 import { fetchDiscover, fetchFeatures, fetchSeed } from '@/lib/recommend/pipeline';
 import { featuresFromSummary, type MovieFeatures } from '@/lib/recommend/features';
 import { buildProfile } from '@/lib/recommend/profile';
@@ -15,7 +15,7 @@ import { GENRE_NAMES } from '@/config/genres';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
 import { blend } from '@/lib/focus';
-import { Go, isTyping, useRoomActive } from '@/components/atlas/nav';
+import { Go, isTyping, useRoomActive } from '@/components/shell/nav';
 import { Pic, Room } from '@/components/ui/kit';
 import { cn, yearOf } from '@/lib/utils';
 import type { MovieSummary } from '@/types/tmdb';
@@ -185,7 +185,7 @@ export function Swipe() {
     setAnnounce(`Undid: ${last.movie.title}`);
   }, [history, undoSwipe]);
 
-  // Arrow keys only steer the deck while this island is the one on screen.
+  // Arrow keys only steer the deck while this screen is the one showing.
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
@@ -216,88 +216,103 @@ export function Swipe() {
       title="Yes or no?"
       lede="Right to like, left to skip, up to save, down if you have seen it. Every card re-ranks the deck."
     >
-      <div className="grid items-center gap-10 lg:grid-cols-[1fr_auto_1fr]">
-        <div className="order-3 lg:order-1">
-          <div className="grid max-w-xs grid-cols-2 gap-x-6">
-            <div className="border-t-2 border-ink py-3">
-              <p className="t-display text-6xl tabular-nums">{history.length}</p>
-              <p className="t-mono mt-1 text-dim">Swiped</p>
+      <div className="grid items-start gap-10 lg:grid-cols-[1fr_auto_1fr] lg:gap-14">
+        {/* What the deck has learned so far */}
+        <div className="order-3 lg:order-1 lg:pt-6">
+          <div className="grid max-w-sm grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line">
+            <div className="bg-island p-5">
+              <p className="t-display text-5xl tabular-nums">{history.length}</p>
+              <p className="t-mono mt-2 text-dim">Swiped</p>
             </div>
-            <div className="border-t-2 border-accent py-3">
-              <p className="t-display text-6xl tabular-nums text-accent">{likes}</p>
-              <p className="t-mono mt-1 text-dim">Liked</p>
+            <div className="bg-island p-5">
+              <p className="t-display text-5xl tabular-nums">{likes}</p>
+              <p className="t-mono mt-2 text-dim">Liked</p>
             </div>
           </div>
-          <p className="t-place mt-4 max-w-xs text-xl leading-snug text-dim">
-            {likes
-              ? 'The deck is re-ranking itself around what you like.'
-              : 'Every swipe teaches the deck your taste.'}
-          </p>
+          {/* how sure the deck is: fills as you like films */}
+          <div className="mt-5 max-w-sm">
+            <div className="flex items-center justify-between">
+              <span className="t-mono text-dim">Taste signal</span>
+              <span className="t-mono text-ink">{Math.min(100, likes * 10)}%</span>
+            </div>
+            <div className="mt-2 h-1 overflow-hidden rounded-full bg-ink/10">
+              <div
+                className="h-full rounded-full bg-ink transition-[width] duration-700 ease-expo"
+                style={{ width: `${Math.min(100, likes * 10)}%` }}
+              />
+            </div>
+            <p className="mt-3 text-[15px] leading-snug text-dim">
+              {likes
+                ? 'The deck is re-ranking itself around what you like.'
+                : 'Every swipe teaches the deck your taste.'}
+            </p>
+          </div>
           {current && (
             <Go
               href={`/movie/${current.id}`}
-              className="t-mono mt-5 inline-block text-accent underline-offset-4 hover:underline"
+              className="group mt-6 inline-flex items-center gap-1.5 text-[13px] font-medium text-dim transition-colors hover:text-ink"
             >
-              Open this film first →
+              <span className="border-b border-line pb-0.5 transition-colors group-hover:border-ink">Open this film first</span>
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
             </Go>
           )}
         </div>
 
-        <div className="order-1 mx-auto w-[min(66vw,330px,31vh)] lg:order-2 lg:w-[min(78vw,330px)]">
-          <div className="relative aspect-[2/3]">
-            {error && !current && (
-              <p className="t-place absolute inset-0 grid place-items-center text-center text-xl">
-                {error}
-              </p>
-            )}
-            {!current && !error && <div className="skeleton absolute inset-0" />}
-            {next && (
-              <div
-                className="absolute inset-0 translate-x-3 translate-y-3 overflow-hidden rounded-[5px] border border-ink opacity-60"
-                aria-hidden
-              >
-                <Pic path={next.poster_path} kind="poster" alt="" sizes="330px" />
-              </div>
-            )}
-            <AnimatePresence>
-              {current && <SwipeCard key={current.id} movie={current} onSwipe={swipe} />}
-            </AnimatePresence>
+        {/* The deck and its controls */}
+        <div className="order-1 mx-auto lg:order-2">
+          <div className="mx-auto w-[min(70vw,340px,38vh)] lg:w-[min(78vw,340px,38vh)]">
+            <div className="relative aspect-[2/3]">
+              {error && !current && (
+                <p className="absolute inset-0 grid place-items-center text-center text-lg text-dim">{error}</p>
+              )}
+              {!current && !error && <div className="skeleton absolute inset-0 rounded-3xl" />}
+              {/* two cards waiting underneath */}
+              {next && (
+                <>
+                  <div className="absolute inset-0 translate-y-6 scale-[0.88] rounded-3xl bg-island ring-1 ring-line" aria-hidden />
+                  <div
+                    className="absolute inset-0 translate-y-3 scale-[0.94] overflow-hidden rounded-3xl opacity-50 ring-1 ring-line"
+                    aria-hidden
+                  >
+                    <Pic path={next.poster_path} kind="poster" alt="" sizes="340px" />
+                  </div>
+                </>
+              )}
+              <AnimatePresence>
+                {current && <SwipeCard key={current.id} movie={current} onSwipe={swipe} />}
+              </AnimatePresence>
+            </div>
+          </div>
+
+          <div className="mt-10 flex items-end justify-center gap-3 sm:gap-4">
+            <Action label="Undo" hint="⌫" onClick={undo} icon={<Undo2 className="h-4 w-4" />} disabled={!history.length} small />
+            <Action label="Skip" hint="←" onClick={() => swipe('skip')} icon={<X className="h-6 w-6" />} />
+            <Action label="Watchlist" hint="↑" onClick={() => swipe('watch')} icon={<Bookmark className="h-4 w-4" />} small />
+            <Action label="Like" hint="→" onClick={() => swipe('like')} icon={<Heart className="h-6 w-6" />} accent />
+            <Action label="Seen it" hint="↓" onClick={() => swipe('seen')} icon={<Eye className="h-4 w-4" />} small />
           </div>
         </div>
 
-        <div className="order-2 grid grid-cols-5 gap-1.5 sm:gap-2 lg:order-3 lg:grid-cols-1 lg:justify-self-end">
-          <Action
-            label="Skip"
-            hint="←"
-            onClick={() => swipe('skip')}
-            icon={<ArrowLeft className="h-3.5 w-3.5" />}
-          />
-          <Action
-            label="Like"
-            hint="→"
-            onClick={() => swipe('like')}
-            icon={<ArrowRight className="h-3.5 w-3.5" />}
-            accent
-          />
-          <Action
-            label="Watchlist"
-            hint="↑"
-            onClick={() => swipe('watch')}
-            icon={<ArrowUp className="h-3.5 w-3.5" />}
-          />
-          <Action
-            label="Seen it"
-            hint="↓"
-            onClick={() => swipe('seen')}
-            icon={<ArrowDown className="h-3.5 w-3.5" />}
-          />
-          <Action
-            label="Undo"
-            hint="⌫"
-            onClick={undo}
-            icon={<Undo2 className="h-3.5 w-3.5" />}
-            disabled={!history.length}
-          />
+        {/* How to play */}
+        <div className="order-2 hidden lg:order-3 lg:block lg:justify-self-end lg:pt-6">
+          <p className="t-mono text-dim">Drag the card, or use the keys</p>
+          <ul className="mt-4 w-60 divide-y divide-line overflow-hidden rounded-2xl border border-line">
+            {[
+              ['→', 'Like', 'more like this'],
+              ['←', 'Skip', 'less like this'],
+              ['↑', 'Watchlist', 'save for later'],
+              ['↓', 'Seen it', 'already watched'],
+              ['⌫', 'Undo', 'take it back'],
+            ].map(([k, what, note]) => (
+              <li key={what} className="flex items-center gap-3 bg-island px-4 py-3">
+                <kbd className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-line bg-ink/[0.05] font-mono text-xs">{k}</kbd>
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-medium">{what}</span>
+                  <span className="block text-[12px] text-dim">{note}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
         <p aria-live="polite" className="sr-only">
           {announce}
@@ -307,12 +322,14 @@ export function Swipe() {
   );
 }
 
+/** A round control under the deck. The two main ones (skip, like) are larger. */
 function Action({
   label,
   hint,
   onClick,
   icon,
   accent,
+  small,
   disabled,
 }: {
   label: string;
@@ -320,6 +337,7 @@ function Action({
   onClick: () => void;
   icon: ReactNode;
   accent?: boolean;
+  small?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -328,12 +346,20 @@ function Action({
       onClick={onClick}
       disabled={disabled}
       aria-label={`${label} (${hint})`}
-      className={cn(accent ? 'btn-solid' : 'btn', '!px-2 sm:!justify-between sm:!px-4 lg:w-48')}
+      className="group flex flex-col items-center gap-2 disabled:pointer-events-none disabled:opacity-35"
     >
-      <span className="flex items-center gap-2">
-        {icon} <span className="hidden sm:inline">{label}</span>
+      <span
+        className={cn(
+          'grid place-items-center rounded-full border transition duration-300 ease-expo group-hover:-translate-y-1 group-active:scale-90',
+          small ? 'h-12 w-12' : 'h-[68px] w-[68px]',
+          accent
+            ? 'border-transparent bg-accent text-on-accent shadow-[0_14px_40px_-12px_var(--glow)]'
+            : 'border-line bg-island text-ink group-hover:border-ink/40',
+        )}
+      >
+        {icon}
       </span>
-      <kbd className="hidden opacity-60 sm:inline">{hint}</kbd>
+      <span className="text-[11px] font-medium text-dim transition-colors group-hover:text-ink">{label}</span>
     </button>
   );
 }
@@ -365,7 +391,7 @@ function SwipeCard({ movie, onSwipe }: { movie: MovieSummary; onSwipe: (a: Swipe
   return (
     <motion.div
       data-theme="night"
-      className="absolute inset-0 cursor-grab touch-none overflow-hidden rounded-[5px] border border-black bg-paper text-ink shadow-[5px_5px_0_rgb(0_0_0/0.85)] active:cursor-grabbing"
+      className="absolute inset-0 cursor-grab touch-none overflow-hidden rounded-3xl bg-island text-ink shadow-[0_40px_80px_-30px_rgba(0,0,0,0.95)] ring-1 ring-ink/15 active:cursor-grabbing"
       style={{ x, y, rotate }}
       drag
       dragSnapToOrigin
@@ -389,8 +415,8 @@ function SwipeCard({ movie, onSwipe }: { movie: MovieSummary; onSwipe: (a: Swipe
         sizes="330px"
         priority
       />
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-paper via-paper/75 to-transparent p-4 pt-20">
-        <p className="font-mono text-[10.5px] uppercase tracking-wider text-ink/75">
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/80 to-transparent p-5 pt-24 text-white">
+        <p className="font-mono text-[10.5px] uppercase tracking-wider text-white/70">
           {year} · ★ {movie.vote_average.toFixed(1)} ·{' '}
           {movie.genre_ids
             .slice(0, 2)
@@ -399,17 +425,17 @@ function SwipeCard({ movie, onSwipe }: { movie: MovieSummary; onSwipe: (a: Swipe
             .join(' / ')}
         </p>
         <h2 className="t-display mt-1.5 text-3xl">{movie.title}</h2>
-        <p className="mt-1.5 line-clamp-3 text-[13px] leading-snug text-ink/80">{movie.overview}</p>
+        <p className="mt-1.5 line-clamp-3 text-[13px] leading-snug text-white/75">{movie.overview}</p>
       </div>
       <motion.span
         style={{ opacity: like }}
-        className="t-display absolute left-4 top-4 -rotate-12 border-4 border-accent px-2 py-1 text-4xl text-accent"
+        className="t-display absolute left-4 top-4 -rotate-12 rounded-xl bg-ok px-3 py-1 text-3xl text-black"
       >
         Yes
       </motion.span>
       <motion.span
         style={{ opacity: nope }}
-        className="t-display absolute right-4 top-4 rotate-12 border-4 border-ink px-2 py-1 text-4xl text-ink"
+        className="t-display absolute right-4 top-4 rotate-12 rounded-xl bg-ink px-3 py-1 text-3xl text-paper"
       >
         Nope
       </motion.span>
