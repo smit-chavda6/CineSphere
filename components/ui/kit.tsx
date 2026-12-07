@@ -304,11 +304,6 @@ export function Frame({
   );
 }
 
-/** Kept for compatibility with older screens; the ornament is no longer drawn. */
-export function ScaleBar(_props: { label?: string; className?: string }) {
-  return null;
-}
-
 /* ---------------------------------------------------------------- States */
 
 export const GRID =
