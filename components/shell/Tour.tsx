@@ -20,6 +20,27 @@ import { useUi } from '@/store/ui';
 import { cn } from '@/lib/utils';
 
 const KEY = 'cinesphere-tour';
+
+/**
+ * "The tour has been shown in this browser." Kept in two places, storage and a year-long cookie,
+ * so clearing one of them does not bring the tour back.
+ */
+function tourSeen(): boolean {
+  try {
+    if (localStorage.getItem(KEY)) return true;
+  } catch {
+    return true; // storage blocked: do not nag on every visit
+  }
+  return document.cookie.split('; ').some((c) => c.startsWith(`${KEY}=`));
+}
+function rememberTour() {
+  try {
+    localStorage.setItem(KEY, '1');
+  } catch {
+    /* ignore */
+  }
+  document.cookie = `${KEY}=1; max-age=31536000; path=/; samesite=lax`;
+}
 const PAD = 8; // breathing room around the highlighted element
 const GAP = 16; // between the highlight and the card
 
@@ -125,19 +146,14 @@ export function Tour() {
 
   // First visit: wait for the loader to leave, then begin.
   useEffect(() => {
-    let done = false;
-    try {
-      done = Boolean(localStorage.getItem(KEY));
-    } catch {
-      done = true; // storage blocked: do not nag on every visit
-    }
-    if (done) return;
+    if (tourSeen()) return;
     let tries = 0;
     const wait = setInterval(() => {
       tries += 1;
       const loading = document.getElementById('intro') && !document.documentElement.classList.contains('intro-done');
       if (!loading || tries > 30) {
         clearInterval(wait);
+        rememberTour();
         setTimeout(startTour, 500);
       }
     }, 300);
@@ -145,11 +161,7 @@ export function Tour() {
   }, [startTour]);
 
   const finish = useCallback(() => {
-    try {
-      localStorage.setItem(KEY, '1');
-    } catch {
-      /* ignore */
-    }
+    rememberTour();
     endTour();
   }, [endTour]);
 

@@ -20,6 +20,18 @@ let client: Promise<SupabaseClient> | null = null;
  */
 export function supabase(): Promise<SupabaseClient> | null {
   if (!syncAvailable || typeof window === 'undefined') return null;
-  client ??= import('@supabase/supabase-js').then(({ createClient }) => createClient(URL!, KEY!));
+  client ??= import('@supabase/supabase-js').then(({ createClient }) =>
+    createClient(URL!, KEY!, {
+      auth: {
+        // PKCE: a sign-in that arrives by link is accepted only in the browser that started it.
+        // The default (implicit) flow adopts any tokens found in the address, so a link carrying
+        // someone else's tokens would sign the visitor into that person's account.
+        flowType: 'pkce',
+        detectSessionInUrl: true,
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    }),
+  );
   return client;
 }

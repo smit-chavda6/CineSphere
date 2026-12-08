@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { safeStorage } from '@/lib/storage';
 import { DEFAULT_REGION } from '@/config/regions';
+import { sanitizeLibrary } from '@/lib/sanitize-library';
 import type { CardMovie, Entity, MovieSnapshot } from '@/types/app';
 import type { SwipeAction } from '@/lib/recommend/feed';
 
@@ -476,90 +477,50 @@ export const useLibrary = create<LibraryState>()(
         },
 
         importData: (raw) => {
-          if (!raw || typeof raw !== 'object')
-            return { ok: false, error: 'That file is not valid JSON data.' };
-          const d = raw as Partial<ExportShape>;
-          if (d.app !== 'cinesphere')
+          if (!raw || typeof raw !== 'object') return { ok: false, error: 'That file is not valid JSON data.' };
+          if ((raw as { app?: unknown }).app !== 'cinesphere')
             return { ok: false, error: 'This file was not exported from CineSphere.' };
-          const isObj = (v: unknown): v is Record<string, unknown> =>
-            !!v && typeof v === 'object' && !Array.isArray(v);
-          if (!isObj(d.movies) || !isObj(d.watchlist) || !isObj(d.seen)) {
-            return { ok: false, error: 'The file is missing required sections.' };
-          }
+          // Every entry is checked and rebuilt before it is merged (see lib/sanitize-library.ts).
+          const d = sanitizeLibrary(raw) as unknown as PersistedState | null;
+          if (!d) return { ok: false, error: 'The file is missing required sections.' };
           set((s) => ({
-            movies: { ...s.movies, ...(d.movies as PersistedState['movies']) },
-            watchlist: { ...s.watchlist, ...(d.watchlist as PersistedState['watchlist']) },
-            seen: { ...s.seen, ...(d.seen as PersistedState['seen']) },
-            ratings: {
-              ...s.ratings,
-              ...(isObj(d.ratings) ? (d.ratings as PersistedState['ratings']) : {}),
-            },
-            notInterested: {
-              ...s.notInterested,
-              ...(isObj(d.notInterested)
-                ? (d.notInterested as PersistedState['notInterested'])
-                : {}),
-            },
-            lists: [
-              ...s.lists,
-              ...(Array.isArray(d.lists) ? d.lists : []).filter(
-                (l) => !s.lists.some((x) => x.id === l.id),
-              ),
-            ],
-            swipes: Array.isArray(d.swipes) ? [...s.swipes, ...d.swipes].slice(-500) : s.swipes,
-            savedFilters: Array.isArray(d.savedFilters)
-              ? [...d.savedFilters, ...s.savedFilters].slice(0, 30)
-              : s.savedFilters,
-            following: [
-              ...s.following,
-              ...(Array.isArray(d.following) ? d.following : []).filter(
-                (f) => f && typeof f.id === 'number' && !s.following.some((x) => x.id === f.id),
-              ),
-            ].slice(0, 40),
-            series: { ...s.series, ...(isObj(d.series) ? (d.series as PersistedState['series']) : {}) },
-            tvWatchlist: {
-              ...s.tvWatchlist,
-              ...(isObj(d.tvWatchlist) ? (d.tvWatchlist as PersistedState['tvWatchlist']) : {}),
-            },
-            tvSeen: { ...s.tvSeen, ...(isObj(d.tvSeen) ? (d.tvSeen as PersistedState['tvSeen']) : {}) },
-            tvRatings: {
-              ...s.tvRatings,
-              ...(isObj(d.tvRatings) ? (d.tvRatings as PersistedState['tvRatings']) : {}),
-            },
-            tvProgress: {
-              ...s.tvProgress,
-              ...(isObj(d.tvProgress) ? (d.tvProgress as PersistedState['tvProgress']) : {}),
-            },
+            movies: { ...s.movies, ...d.movies },
+            watchlist: { ...s.watchlist, ...d.watchlist },
+            seen: { ...s.seen, ...d.seen },
+            ratings: { ...s.ratings, ...d.ratings },
+            notInterested: { ...s.notInterested, ...d.notInterested },
+            lists: [...s.lists, ...d.lists.filter((l) => !s.lists.some((x) => x.id === l.id))],
+            swipes: [...s.swipes, ...d.swipes].slice(-500),
+            savedFilters: [...d.savedFilters.filter((f) => !s.savedFilters.some((x) => x.id === f.id)), ...s.savedFilters].slice(0, 30),
+            following: [...s.following, ...d.following.filter((f) => !s.following.some((x) => x.id === f.id))].slice(0, 40),
+            series: { ...s.series, ...d.series },
+            tvWatchlist: { ...s.tvWatchlist, ...d.tvWatchlist },
+            tvSeen: { ...s.tvSeen, ...d.tvSeen },
+            tvRatings: { ...s.tvRatings, ...d.tvRatings },
+            tvProgress: { ...s.tvProgress, ...d.tvProgress },
           }));
           return { ok: true };
         },
 
         replaceData: (raw) => {
-          const d = raw as Partial<ExportShape> | null;
-          const isObj = (v: unknown): v is Record<string, unknown> =>
-            !!v && typeof v === 'object' && !Array.isArray(v);
-          if (!d || d.app !== 'cinesphere' || !isObj(d.movies) || !isObj(d.watchlist) || !isObj(d.seen))
-            return { ok: false, error: 'The saved library could not be read.' };
-          const rec = <K extends keyof PersistedState>(k: K): PersistedState[K] =>
-            (isObj(d[k]) ? d[k] : {}) as PersistedState[K];
-          const arr = <K extends keyof PersistedState>(k: K): PersistedState[K] =>
-            (Array.isArray(d[k]) ? d[k] : []) as PersistedState[K];
+          const d = sanitizeLibrary(raw) as unknown as PersistedState | null;
+          if (!d) return { ok: false, error: 'The saved library could not be read.' };
           // Region and recent searches belong to this device, so they are left alone.
           set({
-            movies: rec('movies'),
-            watchlist: rec('watchlist'),
-            seen: rec('seen'),
-            ratings: rec('ratings'),
-            notInterested: rec('notInterested'),
-            lists: arr('lists'),
-            swipes: arr('swipes'),
-            savedFilters: arr('savedFilters'),
-            following: arr('following'),
-            series: rec('series'),
-            tvWatchlist: rec('tvWatchlist'),
-            tvSeen: rec('tvSeen'),
-            tvRatings: rec('tvRatings'),
-            tvProgress: rec('tvProgress'),
+            movies: d.movies,
+            watchlist: d.watchlist,
+            seen: d.seen,
+            ratings: d.ratings,
+            notInterested: d.notInterested,
+            lists: d.lists,
+            swipes: d.swipes,
+            savedFilters: d.savedFilters,
+            following: d.following,
+            series: d.series,
+            tvWatchlist: d.tvWatchlist,
+            tvSeen: d.tvSeen,
+            tvRatings: d.tvRatings,
+            tvProgress: d.tvProgress,
           });
           return { ok: true };
         },
@@ -570,6 +531,18 @@ export const useLibrary = create<LibraryState>()(
       version: 1,
       storage: createJSONStorage(() => safeStorage('local')),
       skipHydration: true,
+      // What was saved in this browser is checked like any other outside data before it becomes
+      // state, so a damaged or tampered entry is dropped instead of breaking every load.
+      merge: (persisted, current) => {
+        const p = persisted as Partial<PersistedState> | undefined;
+        const clean = sanitizeLibrary({ ...p, app: 'cinesphere' }) as unknown as PersistedState | null;
+        if (!p || !clean) return current;
+        return {
+          ...current,
+          ...clean,
+          region: typeof p.region === 'string' && /^[A-Z]{2}$/.test(p.region) ? p.region : current.region,
+        };
+      },
       partialize: (s): PersistedState => ({
         region: s.region,
         movies: s.movies,

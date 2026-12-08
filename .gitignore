@@ -15,3 +15,6 @@ _legacy_ui_2026-11-11/
 
 # MCP config holds API keys — never commit
 .mcp.json
+
+# Security audit reports (local only)
+security-audit/

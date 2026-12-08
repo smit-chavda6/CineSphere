@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { googleAvailable, syncAvailable } from '@/lib/supabase';
-import { useAccount } from '@/store/account';
+import { SESSION_DAYS, useAccount } from '@/store/account';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
 import { Backdrop } from './Backdrop';
@@ -48,6 +48,8 @@ function Notices() {
   const setOpen = useAccount((s) => s.setOpen);
   const notice = useAccount((s) => s.notice);
   const clearNotice = useAccount((s) => s.clearNotice);
+  const ask = useAccount((s) => s.ask);
+  const answerAsk = useAccount((s) => s.answerAsk);
   const tour = useUi((s) => s.tour);
   const saved = useLibrary(
     (s) =>
@@ -88,7 +90,7 @@ function Notices() {
     return () => clearTimeout(t);
   }, [notice, clearNotice]);
 
-  if (!notice && !remind) return null;
+  if (!notice && !remind && !ask) return null;
   return (
     <div className="pointer-events-none fixed inset-x-3 bottom-24 z-[120] flex flex-col items-end gap-2 md:inset-x-auto md:bottom-6 md:right-6" aria-live="polite">
       {notice && (
@@ -113,7 +115,31 @@ function Notices() {
           </button>
         </div>
       )}
-      {remind && !notice && (
+      {ask && user && (
+        <div role="alertdialog" aria-label="Add this browser's titles to your account?" className="navbar-panel room-in pointer-events-auto w-full rounded-2xl p-4 md:w-[22rem]">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-paper">
+              <CloudUpload className="h-5 w-5" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[14.5px] font-semibold">Add this browser&rsquo;s titles to your account?</p>
+              <p className="mt-1 break-words text-[13px] leading-snug text-dim">
+                You are signed in as <strong className="text-ink">{user.email}</strong>. This browser has {saved} titles saved from before.
+                Nothing is uploaded unless you say so.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3.5 grid grid-cols-2 gap-2">
+            <button type="button" className="btn-solid btn-sm" onClick={() => void answerAsk(true)}>
+              Add them
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => void answerAsk(false)}>
+              No, sign out
+            </button>
+          </div>
+        </div>
+      )}
+      {remind && !notice && !ask && (
         <div role="status" className="navbar-panel room-in pointer-events-auto w-full rounded-2xl p-4 md:w-[22rem]">
           <div className="flex items-start gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-paper">
@@ -553,7 +579,8 @@ function Signed({ onClose }: { onClose: () => void }) {
       </div>
 
       <p className="mt-5 rounded-2xl border border-line bg-ink/[0.03] p-3.5 text-[13px] leading-relaxed text-ink/75">
-        Sign in with this email on another device and your watchlist, ratings, lists and series progress appear there.
+        Sign in with this email on another device and your watchlist, ratings, lists and series progress appear there. You stay
+        signed in on this browser for {SESSION_DAYS} days.
       </p>
 
       <div className="mt-4 grid grid-cols-2 gap-2">

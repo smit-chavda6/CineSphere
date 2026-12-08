@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import { supabase, syncAvailable } from '@/lib/supabase';
 import { useLibrary, type LibraryState } from '@/store/library';
+import { EMPTY_LIBRARY } from '@/lib/sanitize-library';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
@@ -15,6 +16,12 @@ interface AccountState {
   error: string | null;
   /** Starts listening for sign-in and library changes. Call once; returns the cleanup. */
   start: () => () => void;
+  /**
+   * The person signed in without using the form here (a link, or a restored session) and this
+   * browser holds titles saved before any sign-in. They are asked before those are uploaded.
+   */
+  ask: boolean;
+  answerAsk: (add: boolean) => Promise<void>;
   /** A short message shown in the corner: signed in, signed out, could not save. */
   notice: { kind: 'in' | 'out' | 'error'; text: string } | null;
   clearNotice: () => void;
@@ -81,6 +88,60 @@ const SYNCED: (keyof LibraryState)[] = [
   'tvProgress',
 ];
 
+/**
+ * How long a sign-in lasts in one browser. Within it you stay signed in across visits (the
+ * session is kept in browser storage and renewed quietly). After it you are signed out and asked
+ * to sign in again.
+ */
+export const SESSION_DAYS = 30;
+const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
+const SINCE = 'cinesphere-signed-in';
+/** When this browser signed in to this account. Starts the clock if it was not running. */
+function signedInAt(uid: string, restart = false): number {
+  try {
+    const s = JSON.parse(localStorage.getItem(SINCE) ?? 'null') as { uid?: string; at?: number } | null;
+    if (!restart && s && s.uid === uid && typeof s.at === 'number') return s.at;
+    localStorage.setItem(SINCE, JSON.stringify({ uid, at: Date.now() }));
+  } catch {
+    /* storage blocked: the session cannot be timed, so it is left alone */
+  }
+  return Date.now();
+}
+
+/**
+ * "I am signing in on purpose, from this page." Set when the sign-in form (or the Google button)
+ * is used, kept for a few minutes, and read once. Only with it is a library saved before
+ * sign-in added to the account without asking.
+ */
+const INTENT = 'cinesphere-signin-intent';
+const INTENT_MS = 1000 * 60 * 10;
+function noteIntent() {
+  try {
+    sessionStorage.setItem(INTENT, String(Date.now()));
+  } catch {
+    /* without storage the person is simply asked */
+  }
+}
+function takeIntent(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(INTENT)) || 0;
+    sessionStorage.removeItem(INTENT);
+    return Date.now() - at < INTENT_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Titles and lists saved in this browser (not counting the film details kept alongside). */
+function localCount(): number {
+  const s = useLibrary.getState();
+  const n = (r: object) => Object.keys(r).length;
+  return (
+    n(s.watchlist) + n(s.seen) + n(s.ratings) + n(s.notInterested) + n(s.tvWatchlist) + n(s.tvSeen) + n(s.tvRatings) +
+    n(s.tvProgress) + s.lists.length + s.following.length + s.savedFilters.length + s.swipes.length
+  );
+}
+
 let applying = false; // the server's copy is being written into the store: not a local change
 let rev = 0; // counts local changes, so a change made during an upload is not marked as sent
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -118,14 +179,15 @@ export const useAccount = create<AccountState>()((set, get) => {
   };
 
   /**
-   * Brings this browser and the server into line.
-   * - Nothing on the server yet: upload.
-   * - First sync of this account in this browser, or this browser has unsent changes: merge
-   *   both, so nothing saved on either side is lost, then upload the result.
-   * - Otherwise the server is simply newer (another device changed it): take its copy, so
-   *   things removed on the other device are removed here too.
+   * Brings this browser and the server into line. Which library wins depends on whose it is:
+   * - This browser last synced a DIFFERENT account: what is here belongs to that account. It is
+   *   never merged or uploaded; this account's own copy replaces it.
+   * - This browser has never synced (titles saved while signed out): they are added to the
+   *   account, but only when the person signed in on purpose from this page. Otherwise they are
+   *   asked first.
+   * - Same account as last time: send our changes, or take the server's newer copy.
    */
-  const sync = async (uid: string) => {
+  const sync = async (uid: string, allowAdd = false) => {
     const sb = await supabase()!;
     const { data: row, error } = await sb
       .from('libraries')
@@ -133,35 +195,66 @@ export const useAccount = create<AccountState>()((set, get) => {
       .eq('user_id', uid)
       .maybeSingle();
     if (error) throw error;
-    if (!row) return push(uid);
-
-    const at = Date.parse(row.updated_at as string);
-    const mark = readMark();
-    const mine = mark?.uid === uid ? mark : null;
-    // The server still has the copy we last saw: nothing to fetch. Send our changes, if any.
-    // (Merging here would bring back things that were just removed in this browser.)
-    if (mine && mine.at === at) return mine.dirty ? push(uid) : undefined;
 
     const lib = useLibrary.getState();
-    const takeTheirs = Boolean(mine && !mine.dirty);
-    applying = true;
-    try {
-      const res = takeTheirs ? lib.replaceData(row.data) : lib.importData(row.data);
-      if (!res.ok) return push(uid); // the stored copy is unreadable: replace it with ours
-    } finally {
-      applying = false;
+    const mark = readMark();
+    const at = row ? Date.parse(row.updated_at as string) : 0;
+    const apply = (fn: () => { ok: boolean }) => {
+      applying = true;
+      try {
+        return fn().ok;
+      } finally {
+        applying = false;
+      }
+    };
+
+    // Another account's library is in this browser.
+    if (mark && mark.uid !== uid) {
+      apply(() => lib.replaceData(row ? row.data : EMPTY_LIBRARY)) || apply(() => lib.replaceData(EMPTY_LIBRARY));
+      set({ notice: { kind: 'in', text: 'This browser was showing another account\u2019s library. It now shows yours.' } });
+      if (row) writeMark({ uid, at, dirty: false });
+      else await push(uid);
+      return;
     }
-    if (takeTheirs) writeMark({ uid, at, dirty: false });
-    else await push(uid);
+
+    // Never synced here: the library was saved while signed out.
+    if (!mark) {
+      const has = localCount() > 0;
+      if (has && !allowAdd && !takeIntent()) {
+        set({ ask: true });
+        return;
+      }
+      if (!row) return push(uid);
+      if (has) {
+        apply(() => lib.importData(row.data)); // both kept; an unreadable stored copy is replaced by ours
+        await push(uid);
+      } else if (apply(() => lib.replaceData(row.data))) writeMark({ uid, at, dirty: false });
+      else await push(uid);
+      return;
+    }
+
+    // Same account as last time.
+    if (!row) return push(uid);
+    // The server still has the copy we last saw: nothing to fetch. Send our changes, if any.
+    // (Merging here would bring back things that were just removed in this browser.)
+    if (mark.at === at) return mark.dirty ? push(uid) : undefined;
+    if (!mark.dirty) {
+      if (apply(() => lib.replaceData(row.data))) writeMark({ uid, at, dirty: false });
+      else await push(uid); // the stored copy is unreadable: replace it with ours
+      return;
+    }
+    apply(() => lib.importData(row.data));
+    await push(uid);
   };
 
   /** One sync at a time; shows its progress. */
-  const run = (uid: string) => {
+  const run = (uid: string, allowAdd = false) => {
     running ??= (async () => {
-      set({ status: 'syncing', error: null });
+      set({ status: 'syncing', error: null, ask: false });
       try {
-        await sync(uid);
-        set({ status: 'synced', syncedAt: Date.now() });
+        await sync(uid, allowAdd);
+        if (get().ask) set({ status: 'idle' });
+        else set({ status: 'synced', syncedAt: Date.now() });
       } catch (e) {
         if (get().status !== 'error') set({ notice: { kind: 'error', text: `Your library could not be saved: ${message(e)}` } });
         set({ status: 'error', error: message(e) });
@@ -199,8 +292,32 @@ export const useAccount = create<AccountState>()((set, get) => {
         else stops.push(useLibrary.persist.onFinishHydration(fn));
       };
 
+      /** Signs out a session that has outlived its limit, and says why. */
+      const expire = async (sb: Awaited<NonNullable<ReturnType<typeof supabase>>>) => {
+        try {
+          localStorage.removeItem(SINCE);
+        } catch {
+          /* ignore */
+        }
+        await sb.auth.signOut({ scope: 'local' });
+        set({
+          ready: true,
+          user: null,
+          status: 'idle',
+          ask: false,
+          notice: { kind: 'out', text: `You were signed out after ${SESSION_DAYS} days. Sign in again to keep syncing.` },
+        });
+      };
+
       void pending.then((sb) => {
         if (stopped) return;
+        // Also checked when you come back to a tab that has been open for a long time.
+        const tooOld = () => {
+          const uid = get().user?.id;
+          if (uid && document.visibilityState === 'visible' && Date.now() - signedInAt(uid) > SESSION_MS) void expire(sb);
+        };
+        document.addEventListener('visibilitychange', tooOld);
+        stops.push(() => document.removeEventListener('visibilitychange', tooOld));
         const { data } = sb.auth.onAuthStateChange((event, session) => {
           if (event === 'PASSWORD_RECOVERY') set({ recovering: true, open: true });
           const u = session?.user;
@@ -208,12 +325,26 @@ export const useAccount = create<AccountState>()((set, get) => {
           // Say so when someone signs in or out here. Not on page load, when the first event
           // only reports what was already true.
           const first = !get().ready;
+          if (u) {
+            // A fresh sign-in restarts the clock; a session older than the limit ends here.
+            const fresh = event === 'SIGNED_IN' && !first && !prev;
+            if (Date.now() - signedInAt(u.id, fresh) > SESSION_MS) {
+              setTimeout(() => void expire(sb), 0);
+              return;
+            }
+          }
           if (!first && u && !prev)
             set({ notice: { kind: 'in', text: `Signed in as ${u.email ?? 'you'}. Your library is being saved.` }, open: get().recovering });
-          if (!first && !u && prev)
+          if (!first && !u && prev) {
             set({ notice: { kind: 'out', text: 'Signed out. Your library stays in this browser.' } });
+            try {
+              localStorage.removeItem(SINCE);
+            } catch {
+              /* ignore */
+            }
+          }
           set({ ready: true, user: u ? { id: u.id, email: u.email ?? '' } : null });
-          if (!u) set({ status: 'idle', syncedAt: null, error: null });
+          if (!u) set({ status: 'idle', syncedAt: null, error: null, ask: false });
           // Not inside this callback: Supabase asks that no other call is awaited here.
           else if (u.id !== prev) setTimeout(() => whenLibraryReady(() => void run(u.id)), 0);
         });
@@ -224,7 +355,14 @@ export const useAccount = create<AccountState>()((set, get) => {
       stops.push(
         useLibrary.subscribe((s, p) => {
           const uid = get().user?.id;
-          if (applying || !uid || !SYNCED.some((k) => s[k] !== p[k])) return;
+          if (applying || get().ask || !SYNCED.some((k) => s[k] !== p[k])) return;
+          if (!uid) {
+            // Signed out, but this browser last synced an account: remember that it has changes
+            // that account has not seen, so they are sent (not overwritten) when it signs back in.
+            const last = readMark();
+            if (last && !last.dirty) writeMark({ ...last, dirty: true });
+            return;
+          }
           rev += 1;
           const mark = readMark();
           writeMark({ uid, at: mark?.uid === uid ? mark.at : 0, dirty: true });
@@ -247,6 +385,15 @@ export const useAccount = create<AccountState>()((set, get) => {
       };
     },
 
+    ask: false,
+    answerAsk: async (add) => {
+      const uid = get().user?.id;
+      set({ ask: false });
+      if (!uid) return;
+      if (add) await run(uid, true);
+      // "No": leave everything as it is and sign out, so nothing saved here reaches the account.
+      else await (await supabase())?.auth.signOut();
+    },
     notice: null,
     clearNotice: () => set({ notice: null }),
     open: false,
@@ -256,6 +403,7 @@ export const useAccount = create<AccountState>()((set, get) => {
     signIn: async (email, password) => {
       const sb = await supabase();
       if (!sb) return NOT_SET_UP;
+      noteIntent();
       const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
       return error ? message(error) : null;
     },
@@ -263,6 +411,7 @@ export const useAccount = create<AccountState>()((set, get) => {
     signUp: async (email, password) => {
       const sb = await supabase();
       if (!sb) return { error: NOT_SET_UP };
+      noteIntent();
       const { data, error } = await sb.auth.signUp({
         email: email.trim(),
         password,
@@ -295,6 +444,7 @@ export const useAccount = create<AccountState>()((set, get) => {
     google: async () => {
       const sb = await supabase();
       if (!sb) return NOT_SET_UP;
+      noteIntent();
       const { error } = await sb.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo: window.location.origin },
