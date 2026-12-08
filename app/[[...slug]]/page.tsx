@@ -4,6 +4,7 @@ import { getCollection, getMovie, getPerson, getTv } from '@/lib/tmdb/api';
 import { safe } from '@/lib/tmdb/server';
 import { tmdbImage } from '@/lib/tmdb/images';
 import { siteUrl, yearOf } from '@/lib/utils';
+import { entityPath } from '@/lib/slug';
 
 /**
  * Every address resolves here. The interface itself lives in the root layout
@@ -97,7 +98,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     return {
       title,
       description,
-      alternates: { canonical: `/movie/${m.id}` },
+      alternates: { canonical: entityPath('movie', m.id, title) },
       openGraph: {
         title,
         description,
@@ -114,7 +115,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     return {
       title: p.name,
       description: (p.biography || `${p.name} — filmography and where to start.`).slice(0, 160),
-      alternates: { canonical: `/person/${p.id}` },
+      alternates: { canonical: entityPath('person', p.id, p.name) },
       openGraph: { title: p.name, type: 'profile', images: img ? [img] : [] },
     };
   }
@@ -125,7 +126,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     return {
       title: c.name,
       description: (c.overview || `Every film in ${c.name}, in release order.`).slice(0, 160),
-      alternates: { canonical: `/collection/${c.id}` },
+      alternates: { canonical: entityPath('collection', c.id, c.name) },
       openGraph: { title: c.name, images: img ? [img] : [] },
     };
   }
@@ -140,7 +141,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     return {
       title,
       description,
-      alternates: { canonical: `/tv/${t.id}` },
+      alternates: { canonical: entityPath('tv', t.id, title) },
       openGraph: {
         title,
         description,
@@ -176,7 +177,7 @@ export default async function Page({ params }: Params) {
     '@context': 'https://schema.org',
     '@type': 'Movie',
     name: m.title,
-    url: `${siteUrl()}/movie/${m.id}`,
+    url: `${siteUrl()}${entityPath('movie', m.id, yearOf(m.release_date) ? `${m.title} (${yearOf(m.release_date)})` : m.title)}`,
     image: tmdbImage(m.poster_path, 'w780') ?? undefined,
     datePublished: m.release_date || undefined,
     description: m.overview || undefined,

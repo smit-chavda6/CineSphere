@@ -37,7 +37,7 @@ export const filmLiteQuery = (id: number) => ({
 
 export const personQuery = (id: number) => ({
   queryKey: ['person', id] as const,
-  queryFn: () => api<PersonDetails>(`person/${id}`, { append_to_response: 'movie_credits' }),
+  queryFn: () => api<PersonDetails>(`person/${id}`, { append_to_response: 'movie_credits,tv_credits' }),
   staleTime: DAY,
 });
 

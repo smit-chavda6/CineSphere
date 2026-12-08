@@ -14,7 +14,7 @@ A movie recommendation website covering films from the silent era to upcoming re
 - **Follow people**: follow an actor or director from their page; their upcoming films appear on the Calendar.
 - **Share a list**: any shelf or custom list becomes a link (`/library?list=…&ids=…`) that someone else can open and save.
 - **Trailers on hover**: rest the pointer on a poster and its trailer plays muted (switch it off in Settings).
-- **Library**: watchlist, seen, rated, not interested, custom lists, sort/filter, JSON export/import, and stats (hours watched, top genres/decades/directors). Everything is stored in `localStorage`, with every read and write wrapped in try/catch.
+- **Library**: watchlist, seen, rated, not interested, custom lists, sort/filter, JSON export/import, and stats (hours watched, top genres/decades/directors). Everything is stored in `localStorage`, with every read and write wrapped in try/catch; with accounts switched on (see below), signing in also keeps it in the account and syncs it between devices.
 - **Design: "Projector".** A premium, minimal dark interface in black and charcoal (light theme in Settings). The background is an interactive dot-field canvas that lights up under the pointer, and the navbar is one floating capsule with a Tools panel. Some pieces come from component libraries:
   - **Magic UI**: border beam, marquee, poster lens.
   - **Motion Primitives**: text effects, in-view reveals, poster tilt and spotlight.

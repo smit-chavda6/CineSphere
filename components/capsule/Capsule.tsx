@@ -11,6 +11,7 @@ import { PersonCapsule } from './PersonCapsule';
 import { CollectionCapsule } from './CollectionCapsule';
 import { TvCapsule } from './TvCapsule';
 import { cn } from '@/lib/utils';
+import { entityPath } from '@/lib/slug';
 
 interface Props {
   kind: EntityKind;
@@ -29,7 +30,18 @@ export function Capsule({ kind, id, trail, onName, onClose, reduced }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const openSearch = useUi((s) => s.openSearch);
   const href = `/${kind}/${id}`;
-  const name = useCallback((label: string) => onName(href, label), [href, onName]);
+  const name = useCallback(
+    (label: string) => {
+      onName(href, label);
+      // Now that the name is known, put it in the address: /movie/27205 -> /movie/27205-inception-2010.
+      // Only while this page is still the one in the address, and without adding a history entry.
+      const want = entityPath(kind, id, label);
+      const here = window.location.pathname;
+      if (here !== want && new RegExp(`^/${kind}/${id}(-[^/]*)?/?$`).test(here))
+        window.history.replaceState(window.history.state, '', want + window.location.search + window.location.hash);
+    },
+    [href, onName, kind, id],
+  );
 
   useEffect(() => {
     root.current?.focus({ preventScroll: true });

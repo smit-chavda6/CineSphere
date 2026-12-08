@@ -11,10 +11,25 @@ import { PosterReel, PosterTile } from '@/components/ui/Poster';
 import { BorderBeam } from '@/components/ui/border-beam';
 import { Cells, Chapters, PageSkeleton, Sec, SectionBar, useSections } from './parts';
 import { cn, formatDate, yearOf } from '@/lib/utils';
-import type { MovieSummary } from '@/types/tmdb';
+import type { MovieSummary, TvSummary } from '@/types/tmdb';
 
 type Chapter = 'start' | 'known' | 'films' | 'bio';
-type Credit = MovieSummary & { role: 'Acting' | 'Directing' | 'Writing'; detail: string };
+/** One line of the credits table: a film or a series, and what they did on it. */
+interface Credit {
+  kind: 'film' | 'tv';
+  id: number;
+  title: string;
+  date: string;
+  poster_path: string | null;
+  vote_average: number;
+  vote_count: number;
+  popularity: number;
+  role: 'Acting' | 'Directing' | 'Writing';
+  detail: string;
+}
+type Kind = 'All' | 'Films' | 'Series';
+/** Talk shows and news: an actor's list of these is long and says nothing about their work. */
+const GUEST_GENRES = [10767, 10763];
 type Role = 'All' | 'Acting' | 'Directing' | 'Writing';
 
 export function PersonCapsule({ id, onName }: { id: number; onName: (label: string) => void }) {
@@ -28,20 +43,62 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
     if (p) onName(p.name);
   }, [p, onName]);
 
-  const { credits, unique, startHere, knownFor } = useMemo(() => {
+  const { credits, seriesCount, unique, startHere, knownFor } = useMemo(() => {
     const cast = p?.movie_credits?.cast ?? [];
     const crew = p?.movie_credits?.crew ?? [];
+    const film = (m: MovieSummary) => ({
+      kind: 'film' as const,
+      id: m.id,
+      title: m.title,
+      date: m.release_date ?? '',
+      poster_path: m.poster_path,
+      vote_average: m.vote_average,
+      vote_count: m.vote_count,
+      popularity: m.popularity,
+    });
+    const show = (t: TvSummary, episodes?: number) => ({
+      kind: 'tv' as const,
+      id: t.id,
+      title: t.name,
+      date: t.first_air_date ?? '',
+      poster_path: t.poster_path,
+      vote_average: t.vote_average,
+      vote_count: t.vote_count,
+      popularity: t.popularity,
+      episodes,
+    });
+    const eps = (n?: number) => (n ? `${n} episode${n === 1 ? '' : 's'}` : '');
+    // Appearing as themselves (award shows, interviews, documentaries about a show) is left out too.
+    const tvCast = (p?.tv_credits?.cast ?? []).filter(
+      (t) => !t.genre_ids?.some((g) => GUEST_GENRES.includes(g)) && !/^(self|himself|herself|themselves)([^a-z]|$)/i.test(t.character ?? ''),
+    );
+    const tvCrew = (p?.tv_credits?.crew ?? []).filter((t) => !t.genre_ids?.some((g) => GUEST_GENRES.includes(g)));
+    const making = (d: string) => d === 'Directing' || d === 'Writing';
     const credits: Credit[] = [
-      ...cast.map((c) => ({ ...c, role: 'Acting' as const, detail: c.character })),
+      ...cast.map((c) => ({ ...film(c), role: 'Acting' as const, detail: c.character })),
       ...crew
-        .filter((c) => c.department === 'Directing' || c.department === 'Writing')
-        .map((c) => ({ ...c, role: c.department as 'Directing' | 'Writing', detail: c.job })),
+        .filter((c) => making(c.department))
+        .map((c) => ({ ...film(c), role: c.department as 'Directing' | 'Writing', detail: c.job })),
+      ...tvCast.map((c) => ({
+        ...show(c),
+        role: 'Acting' as const,
+        detail: [c.character, eps(c.episode_count)].filter(Boolean).join(' · '),
+      })),
+      ...tvCrew
+        .filter((c) => making(c.department))
+        .map((c) => ({
+          ...show(c),
+          role: c.department as 'Directing' | 'Writing',
+          detail: [c.job, eps(c.episode_count)].filter(Boolean).join(' · '),
+        })),
     ];
+    const seriesCount = new Set(credits.filter((c) => c.kind === 'tv').map((c) => c.id)).size;
     const unique = Array.from(
       new Map([...cast, ...crew].map((m) => [m.id, m as MovieSummary])).values(),
     );
     return {
       credits,
+      seriesCount,
       unique,
       startHere: unique
         .filter((m) => m.vote_count >= 300)
@@ -110,6 +167,7 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
             <p className="t-mono flex flex-wrap items-center gap-x-3 gap-y-1 text-dim">
               <span className="text-ink">{p.known_for_department}</span>
               <span>{unique.length} films</span>
+              {seriesCount > 0 && <span>{seriesCount} series</span>}
               {span && <span>{span}</span>}
             </p>
             <h1 className="t-display mt-4 text-balance text-[clamp(2.6rem,6.4vw,6rem)] leading-[0.95] tracking-[-0.04em]">
@@ -164,7 +222,7 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
         options={[
           { value: 'start', label: 'Start here' },
           { value: 'known', label: 'Known for' },
-          { value: 'films', label: 'Filmography', count: unique.length },
+          { value: 'films', label: 'Filmography', count: unique.length + seriesCount },
           { value: 'bio', label: 'Biography' },
         ]}
       />
@@ -189,7 +247,7 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
           <PosterReel movies={knownFor} />
         </Sec>
 
-        <Sec id="films" label="Filmography" title="Every credit">
+        <Sec id="films" label="Filmography" title="Every credit" aside={seriesCount ? 'films and series' : undefined}>
           <Filmography credits={credits} />
         </Sec>
 
@@ -209,28 +267,40 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
 
 function Filmography({ credits }: { credits: Credit[] }) {
   const [role, setRole] = useState<Role>('All');
+  const [kind, setKind] = useState<Kind>('All');
   const [sort, setSort] = useState<'year' | 'popularity'>('year');
   const roles = (['All', 'Acting', 'Directing', 'Writing'] as Role[]).filter(
     (r) => r === 'All' || credits.some((c) => c.role === r),
   );
+  const both = credits.some((c) => c.kind === 'tv') && credits.some((c) => c.kind === 'film');
 
   const rows = useMemo(() => {
-    const merged = new Map<number, Credit & { details: string[] }>();
-    for (const c of credits.filter((c) => role === 'All' || c.role === role)) {
-      const cur = merged.get(c.id);
+    // A film and a series can share an id, so rows are keyed by kind and id.
+    const merged = new Map<string, Credit & { details: string[] }>();
+    for (const c of credits) {
+      if (role !== 'All' && c.role !== role) continue;
+      if (kind !== 'All' && (kind === 'Series') !== (c.kind === 'tv')) continue;
+      const key = `${c.kind}-${c.id}`;
+      const cur = merged.get(key);
       if (cur) cur.details.push(c.detail || c.role);
-      else merged.set(c.id, { ...c, details: [c.detail || c.role] });
+      else merged.set(key, { ...c, details: [c.detail || c.role] });
     }
     return Array.from(merged.values()).sort((a, b) =>
-      sort === 'year'
-        ? (b.release_date || '9999').localeCompare(a.release_date || '9999')
-        : b.popularity - a.popularity,
+      sort === 'year' ? (b.date || '9999').localeCompare(a.date || '9999') : b.popularity - a.popularity,
     );
-  }, [credits, role, sort]);
+  }, [credits, role, kind, sort]);
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        {both && (
+          <Seg
+            label="Films or series"
+            value={kind}
+            onChange={setKind}
+            options={(['All', 'Films', 'Series'] as Kind[]).map((k) => ({ value: k, label: k }))}
+          />
+        )}
         <Seg
           label="Filter by role"
           value={role}
@@ -248,33 +318,51 @@ function Filmography({ credits }: { credits: Credit[] }) {
         />
         <span className="t-mono ml-auto text-dim">{rows.length} credits</span>
       </div>
-      <ul className="overflow-hidden rounded-2xl border border-line">
-        {rows.map((c) => (
-          <li key={c.id}>
-            <Go
-              href={`/movie/${c.id}`}
-              className="group grid grid-cols-[3.5rem_1fr_auto] items-baseline gap-4 border-b border-line bg-island px-4 py-3 transition-colors last:border-0 hover:bg-island-2 sm:grid-cols-[4rem_1fr_1fr_auto] sm:px-5"
-            >
-              <span className="font-mono text-[13px] tabular-nums text-dim group-hover:text-ink">
-                {yearOf(c.release_date) ?? 'TBA'}
-              </span>
-              <span className="truncate text-[16px] font-medium transition-transform duration-300 ease-expo group-hover:translate-x-1.5">
-                {c.title}
-              </span>
-              <span className="t-place hidden truncate text-[16px] text-dim sm:block">
-                {c.details.filter(Boolean).join(' · ')}
-              </span>
-              <span className="flex items-center gap-2 font-mono text-[12px] tabular-nums text-dim">
-                {c.vote_count > 0 && `★ ${c.vote_average.toFixed(1)}`}
-                <ArrowUpRight
-                  className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100"
-                  aria-hidden
-                />
-              </span>
-            </Go>
-          </li>
-        ))}
-      </ul>
+      {rows.length === 0 ? (
+        <p className="rounded-2xl border border-line bg-island px-5 py-6 text-dim">No credits match those filters.</p>
+      ) : (
+        <ul className="overflow-hidden rounded-2xl border border-line">
+          {rows.map((c) => (
+            <li key={`${c.kind}-${c.id}`}>
+              <Go
+                href={`/${c.kind === 'tv' ? 'tv' : 'movie'}/${c.id}`}
+                className="group grid grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-3.5 border-b border-line bg-island px-3 py-2.5 transition-colors last:border-0 hover:bg-island-2 sm:grid-cols-[3rem_3.25rem_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-4 sm:px-4"
+              >
+                {/* the title's poster */}
+                <span className="relative block aspect-[2/3] w-full overflow-hidden rounded-lg bg-island-2 ring-1 ring-line transition duration-300 group-hover:ring-ink/40">
+                  <Pic path={c.poster_path} kind="poster" alt="" sizes="48px" title={c.title} />
+                </span>
+                <span className="hidden font-mono text-[13px] tabular-nums text-dim group-hover:text-ink sm:block">
+                  {yearOf(c.date) ?? 'TBA'}
+                </span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-[16px] font-medium transition-transform duration-300 ease-expo group-hover:translate-x-1.5">
+                      {c.title}
+                    </span>
+                    {c.kind === 'tv' && (
+                      <span className="shrink-0 rounded-full border border-line px-1.5 py-px font-mono text-[9.5px] uppercase tracking-wider text-dim">
+                        Series
+                      </span>
+                    )}
+                  </span>
+                  {/* on a phone the year and the role sit under the title */}
+                  <span className="mt-0.5 block truncate text-[12.5px] text-dim sm:hidden">
+                    {[yearOf(c.date) ?? 'TBA', ...c.details.filter(Boolean)].join(' · ')}
+                  </span>
+                </span>
+                <span className="t-place hidden truncate text-[16px] text-dim sm:block">
+                  {c.details.filter(Boolean).join(' · ')}
+                </span>
+                <span className="flex items-center gap-2 font-mono text-[12px] tabular-nums text-dim">
+                  {c.vote_count > 0 && `★ ${c.vote_average.toFixed(1)}`}
+                  <ArrowUpRight className="hidden h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100 sm:block" aria-hidden />
+                </span>
+              </Go>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

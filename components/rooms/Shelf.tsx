@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { filmLiteQuery, tvQuery } from '@/lib/queries';
 import { go, useRoomActive } from '@/components/shell/nav';
 import { motion } from 'motion/react';
-import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Share2, Star, FileUp, ThumbsDown, Trash2, Upload, X } from 'lucide-react';
+import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Share2, Star, FileUp, ThumbsDown, Trash2, Upload, UserRound, X } from 'lucide-react';
 import { nextEpisode, progressTotals, useLibrary } from '@/store/library';
 import { GENRES, GENRE_NAMES } from '@/config/genres';
 import { featureQuery } from '@/lib/recommend/pipeline';
@@ -15,6 +15,8 @@ import { EmptyNote, GRID, GridSkeleton, Room } from '@/components/ui/kit';
 import { PosterGrid, PosterTile } from '@/components/ui/Poster';
 import { TvTile } from '@/components/ui/TvTile';
 import { describeImport, runImport } from '@/lib/import-run';
+import { syncAvailable } from '@/lib/supabase';
+import { useAccount } from '@/store/account';
 import type { TvDetails } from '@/types/tmdb';
 import { cn, mapLimit, yearOf } from '@/lib/utils';
 import type { CardMovie, MovieSnapshot } from '@/types/app';
@@ -137,6 +139,9 @@ export function Shelf() {
     a.click();
     URL.revokeObjectURL(url);
   };
+  const account = useAccount((s) => s.user);
+  const accountReady = useAccount((s) => s.ready);
+  const openAccount = useAccount((s) => s.setOpen);
   const csvRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
   /** Letterboxd / IMDb export files: each title is looked up, then added to what is here. */
@@ -249,11 +254,22 @@ export function Shelf() {
 
   return (
     <Room
-      mark="Library · saved in this browser"
+      mark={account ? 'Library · saved to your account' : 'Library · saved in this browser'}
       title="Your library"
-      lede="Everything you save lives in this browser. Export it to keep a copy or move it to another device."
+      lede={
+        account
+          ? 'Everything you save is kept in your account. Sign in on another device and it is there too.'
+          : syncAvailable
+            ? 'Everything you save lives in this browser. Sign in to keep it on every device, or export a copy.'
+            : 'Everything you save lives in this browser. Export it to keep a copy or move it to another device.'
+      }
       actions={
         <>
+          {syncAvailable && accountReady && !account && (
+            <button type="button" className="btn-solid btn-sm" onClick={() => openAccount(true)}>
+              <UserRound className="h-3.5 w-3.5" aria-hidden /> Sign in to sync
+            </button>
+          )}
           <button type="button" className="btn btn-sm" onClick={exportJson}>
             <Download className="h-3.5 w-3.5" aria-hidden /> Export
           </button>

@@ -9,6 +9,7 @@ import { Go } from './nav';
 import { STATION_ICON } from './icons';
 import { STATION, STATIONS, type StationId } from './stations';
 import { cn } from '@/lib/utils';
+import { syncAvailable } from '@/lib/supabase';
 
 const COLUMNS: { title: string; ids: StationId[] }[] = [
   { title: 'Browse', ids: ['tonight', 'archive', 'tv', 'calendar', 'decades', 'gems'] },
@@ -68,8 +69,10 @@ export function Footer({ className }: { className?: string }) {
               Stop scrolling. <span className="aurora-text">Start watching.</span>
             </p>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-dim">
-              A film for every mood, from 1900 to next month, in every language. Free, with no sign-up: everything you
-              save stays in your browser.
+              A film for every mood, from 1900 to next month, in every language.{' '}
+              {syncAvailable
+                ? 'Free, and no account is needed: what you save stays in your browser. Sign in if you want it on every device.'
+                : 'Free, with no sign-up: everything you save stays in your browser.'}
             </p>
             <div className="mt-7 flex flex-wrap gap-2.5">
               <Go href="/recommend/mood" className="btn-solid">

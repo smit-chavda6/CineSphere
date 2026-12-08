@@ -27,6 +27,7 @@ import { BorderBeam } from './border-beam';
 import { cn, yearOf } from '@/lib/utils';
 import type { CardMovie } from '@/types/app';
 import type { MovieSummary, Paginated } from '@/types/tmdb';
+import { entityPath } from '@/lib/slug';
 
 export const FILM_MIME = 'application/x-cinesphere-film';
 
@@ -169,7 +170,7 @@ export function PosterTile({
       }}
     >
       <Go
-        href={`/movie/${movie.id}`}
+        href={entityPath('movie', movie.id, year ? `${movie.title} (${year})` : movie.title)}
         className="block rounded-2xl"
         onPointerEnter={() => void qc.prefetchQuery(filmQuery(movie.id))}
       >

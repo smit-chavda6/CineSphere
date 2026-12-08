@@ -6,6 +6,7 @@ import { Go } from '@/components/shell/nav';
 import { useLibrary, type SeriesLike } from '@/store/library';
 import { Pic } from './kit';
 import { cn, yearOf } from '@/lib/utils';
+import { entityPath } from '@/lib/slug';
 
 /**
  * A series as a poster card. The poster opens the series page; the corner button saves it
@@ -28,10 +29,11 @@ export function TvTile({
   const seen = useLibrary((s) => Boolean(s.tvSeen[show.id]));
   const toggle = useLibrary((s) => s.toggleTvWatchlist);
   const year = yearOf(show.first_air_date);
+  const href = entityPath('tv', show.id, year ? `${show.name} (${year})` : show.name);
 
   return (
     <article className="group relative min-w-0">
-      <Go href={`/tv/${show.id}`} className="block rounded-2xl" aria-label={`${show.name}${year ? ` (${year})` : ''}`}>
+      <Go href={href} className="block rounded-2xl" aria-label={`${show.name}${year ? ` (${year})` : ''}`}>
         <span className="relative block aspect-[2/3] overflow-hidden rounded-2xl bg-island ring-1 ring-line transition duration-500 ease-expo group-hover:-translate-y-1.5 group-hover:shadow-[0_30px_60px_-24px_rgba(0,0,0,0.9)] group-hover:ring-ink/40">
           <Pic
             path={show.poster_path}
@@ -77,7 +79,7 @@ export function TvTile({
         {saved ? <Check className="h-4 w-4" aria-hidden /> : <Plus className="h-4 w-4" aria-hidden />}
       </button>
 
-      <Go href={`/tv/${show.id}`} className="mt-2.5 block" tabIndex={-1} aria-hidden>
+      <Go href={href} className="mt-2.5 block" tabIndex={-1} aria-hidden>
         <span className="block truncate text-[14px] font-semibold">{show.name}</span>
         <span className="font-mono text-[10.5px] text-dim">{year ?? 'TBA'} · series</span>
       </Go>

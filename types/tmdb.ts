@@ -168,6 +168,18 @@ export interface PersonDetails {
   homepage: string | null;
   popularity: number;
   movie_credits?: { cast: PersonMovieCast[]; crew: PersonMovieCrew[] };
+  tv_credits?: { cast: PersonTvCast[]; crew: PersonTvCrew[] };
+}
+
+/** A series someone acted in, or worked on. */
+export interface PersonTvCast extends TvSummary {
+  character: string;
+  episode_count?: number;
+}
+export interface PersonTvCrew extends TvSummary {
+  department: string;
+  job: string;
+  episode_count?: number;
 }
 
 export interface PersonSummary {

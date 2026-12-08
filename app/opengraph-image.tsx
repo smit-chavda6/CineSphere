@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { SITE } from '@/config/site';
+import { syncAvailable } from '@/lib/supabase';
 
 export const alt = `${SITE.name} — ${SITE.tagline}`;
 export const size = { width: 1200, height: 630 };
@@ -51,7 +52,7 @@ export default function OpengraphImage() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 26, color: '#9c9ca1' }}>
           <div>A film for every mood, from 1900 to next month.</div>
-          <div>Free · no sign-up</div>
+          <div>{syncAvailable ? 'Free · sign-in optional' : 'Free · no sign-up'}</div>
         </div>
       </div>
     ),
