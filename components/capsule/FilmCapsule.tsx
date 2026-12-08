@@ -10,6 +10,7 @@ import {
   ListPlus,
   Play,
   Plus,
+  Scale,
   Share2,
   ThumbsDown,
 } from 'lucide-react';
@@ -231,9 +232,11 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
           </div>
 
           {/* Poster and your own actions */}
-          <aside className="navbar-panel rounded-3xl p-3 lg:p-3.5">
-            <div className="flex gap-4 lg:block">
-              <figure className="relative w-28 shrink-0 self-start overflow-hidden rounded-2xl ring-1 ring-line sm:w-36 lg:w-full">
+          <aside className="navbar-panel min-w-0 rounded-3xl p-4 lg:p-3.5">
+            {/* On a phone the backdrop already shows the film, so this card is the actions alone,
+                using the full width; the poster joins it from tablet width up. */}
+            <div className="flex gap-5 lg:block">
+              <figure className="relative hidden w-36 shrink-0 self-start overflow-hidden rounded-2xl ring-1 ring-line sm:block lg:w-full">
                 <Lens zoomFactor={1.6} lensSize={150} ariaLabel={`Zoom into the poster of ${m.title}`}>
                   <div className="relative aspect-[2/3]">
                     <Pic
@@ -335,7 +338,7 @@ export function FilmCapsule({ id, onName }: { id: number; onName: (label: string
           )}
         </Sec>
 
-        <Sec id="watch" label="Watch" title="Where to watch">
+        <Sec id="watch" label="Watch" title="Stream, rent or buy">
           <div className="max-w-2xl">
             <WhereToWatch
               providers={m['watch/providers']?.results ?? {}}
@@ -428,7 +431,7 @@ function Sec({
 }
 
 /** The TMDB score as a ring. */
-function Score({ value, votes }: { value: number; votes: number }) {
+export function Score({ value, votes }: { value: number; votes: number }) {
   const r = 22;
   const c = 2 * Math.PI * r;
   const has = votes > 0;
@@ -623,6 +626,14 @@ function FilmActions({ movie }: { movie: MovieSnapshot }) {
             </div>
           )}
         </div>
+        <Go
+          href={`/recommend/compare?a=${movie.id}`}
+          className="icon-btn"
+          aria-label="Compare with another film"
+          title="Compare with another film"
+        >
+          <Scale className="h-4 w-4" />
+        </Go>
         <button type="button" className="icon-btn" onClick={share} aria-label="Share" title="Share">
           <Share2 className="h-4 w-4" />
         </button>
@@ -639,8 +650,8 @@ function FilmActions({ movie }: { movie: MovieSnapshot }) {
           <ThumbsDown className="h-4 w-4" />
         </button>
       </div>
-      <div className="flex items-center gap-2">
-        <span className="t-mono text-dim">Your rating</span>
+      <div className="flex items-center justify-between gap-3 border-t border-line pt-3 lg:justify-start">
+        <span className="t-mono shrink-0 text-dim">Your rating</span>
         <Stars
           value={stars}
           onChange={(n) => lib.rate(movie, n)}
@@ -668,7 +679,7 @@ const GROUPS: { key: keyof Omit<WatchProviderRegion, 'link'>; label: string }[] 
   { key: 'buy', label: 'Buy' },
 ];
 
-function WhereToWatch({
+export function WhereToWatch({
   providers,
   region,
   title,
@@ -753,7 +764,7 @@ function WhereToWatch({
 }
 
 /** Click-to-load: no YouTube code is downloaded until the viewer presses play. */
-function Trailer({ video, title }: { video: Video; title: string }) {
+export function Trailer({ video, title }: { video: Video; title: string }) {
   const [play, setPlay] = useState(false);
   return (
     <figure className="max-w-2xl">

@@ -15,6 +15,8 @@ const ROUTES = [
   '/recommend/decades',
   '/recommend/surprise',
   '/recommend/marathon',
+  '/recommend/compare',
+  '/tv',
   '/recommend/upcoming',
   '/recommend/for-you',
 ];

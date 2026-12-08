@@ -377,6 +377,24 @@
     clip-path: inset(0 0 0 0);
   }
 
+  /* The hover trailer pops out of its poster. */
+  .trailer-peek {
+    animation: peek-in 0.32s var(--ease-expo) both;
+  }
+
+  /* ---------- Guided tour ---------- */
+  /* One lit rectangle; its enormous shadow is the darkness over everything else. */
+  .tour-light {
+    box-shadow:
+      0 0 0 2px color-mix(in oklab, var(--ink) 85%, transparent),
+      0 0 0 9999px rgb(0 0 0 / 0.78);
+    transition:
+      top 0.5s var(--ease-expo),
+      left 0.5s var(--ease-expo),
+      width 0.5s var(--ease-expo),
+      height 0.5s var(--ease-expo);
+  }
+
   /* ---------- Navbar ---------- */
   .navbar,
   .navbar-panel {
@@ -812,6 +830,10 @@
 
 @keyframes intro-spin {
   to { transform: rotate(360deg); }
+}
+@keyframes peek-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
 }
 @keyframes card-up {
   from { opacity: 0; translate: 0 60px; }

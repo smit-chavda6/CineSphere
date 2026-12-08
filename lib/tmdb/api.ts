@@ -8,6 +8,7 @@ import type {
   MovieSummary,
   Paginated,
   PersonDetails,
+  TvDetails,
 } from '@/types/tmdb';
 
 const LIST = { revalidate: 3600 };
@@ -82,6 +83,9 @@ export const getPerson = (id: number) =>
 
 export const getCollection = (id: number) =>
   tmdb<CollectionDetails>(`/collection/${id}`, { language: 'en-US' }, DETAIL);
+
+/** A series, for its page title and link preview. */
+export const getTv = (id: number) => tmdb<TvDetails>(`/tv/${id}`, { language: 'en-US' }, DETAIL);
 
 export const getGenres = () =>
   tmdb<{ genres: Genre[] }>('/genre/movie/list', { language: 'en-US' }, DETAIL);

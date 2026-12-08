@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, BellPlus, BellRing } from 'lucide-react';
+import { useLibrary } from '@/store/library';
 import { personQuery } from '@/lib/queries';
 import { Go } from '@/components/shell/nav';
 import { ErrorNote, Pic, Seg } from '@/components/ui/kit';
@@ -20,6 +21,8 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
   const q = useQuery(personQuery(id));
   const p = q.data;
   const { scroller, section, jump } = useSections<Chapter>('start', Boolean(q.data), id);
+  const followed = useLibrary((s) => s.following.some((f) => f.id === id));
+  const toggleFollow = useLibrary((s) => s.toggleFollow);
 
   useEffect(() => {
     if (p) onName(p.name);
@@ -117,6 +120,27 @@ export function PersonCapsule({ id, onName }: { id: number; onName: (label: stri
                 {p.biography}
               </p>
             )}
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                aria-pressed={followed}
+                onClick={() =>
+                  toggleFollow({
+                    id: p.id,
+                    name: p.name,
+                    profile_path: p.profile_path,
+                    department: p.known_for_department,
+                  })
+                }
+                className={cn(followed ? 'btn btn-on' : 'btn-solid')}
+              >
+                {followed ? <BellRing className="h-4 w-4" aria-hidden /> : <BellPlus className="h-4 w-4" aria-hidden />}
+                {followed ? 'Following' : 'Follow'}
+              </button>
+              <span className="text-[13px] text-dim">
+                {followed ? 'Their upcoming films show on your Calendar.' : 'Get their upcoming films on your Calendar.'}
+              </span>
+            </div>
             {p.biography && (
               <button
                 type="button"

@@ -16,6 +16,7 @@ import { DockNav } from './DockNav';
 import { ToolsIndex } from './ToolsIndex';
 import { KeysHelp } from './KeysHelp';
 import { Intro } from './Intro';
+import { Tour } from './Tour';
 
 const loading = () => (
   <div className="absolute inset-0 grid place-items-center">
@@ -47,6 +48,8 @@ const ROOMS: Record<StationId, ComponentType> = {
     loading,
   }),
   shelf: dynamic(() => import('@/components/rooms/Shelf').then((m) => m.Shelf), { loading }),
+  compare: dynamic(() => import('@/components/rooms/Compare').then((m) => m.Compare), { loading }),
+  tv: dynamic(() => import('@/components/rooms/Tv').then((m) => m.Tv), { loading }),
 };
 
 const Capsule = dynamic(() => import('@/components/capsule/Capsule').then((m) => m.Capsule));
@@ -71,7 +74,12 @@ export function Stage() {
 
   /* ---------- where we are ---------- */
   const [station, setStation] = useState<StationId>(route.station ?? 'tonight');
-  const [visited, setVisited] = useState<StationId[]>([route.station ?? 'tonight']);
+  // Arriving on the all-tools screen mounts no room behind it. A room mounted there would
+  // hydrate late (rooms are lazy) against a query cache the tools screen has already filled,
+  // and its server HTML would no longer match. It mounts when you first go to it.
+  const [visited, setVisited] = useState<StationId[]>(
+    route.station ? [route.station] : route.overview ? [] : ['tonight'],
+  );
   /** Full URL of the screen underneath, so closing a film returns to it with its filters intact. */
   const stationHref = useRef(route.station ? pathname + (qs ? `?${qs}` : '') : '/');
   const overview = route.overview;
@@ -231,6 +239,7 @@ export function Stage() {
       <Spyglass onClose={closeSearch} />
       <KeysHelp open={help} onClose={() => setHelp(false)} />
       <Intro />
+      <Tour />
     </div>
   );
 }

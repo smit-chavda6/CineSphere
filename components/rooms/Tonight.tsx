@@ -197,7 +197,7 @@ function Hero({ films }: { films: Film[] }) {
             <kbd className="ml-auto hidden rounded-md border border-line px-2 py-0.5 font-mono text-[11px] sm:inline">/</kbd>
           </button>
           <div className="flex gap-2.5">
-            <Go href="/recommend/mood" className="btn-solid h-14 flex-1 px-6 text-[15px] sm:flex-none">
+            <Go href="/recommend/mood" data-tour="mood" className="btn-solid h-14 flex-1 px-6 text-[15px] sm:flex-none">
               <Sparkles className="h-4 w-4" aria-hidden /> By mood
             </Go>
             <Go
@@ -817,7 +817,7 @@ function ToolStrip() {
         title="More ways to choose"
         aside="Six quick ones. Point at a tool and watch how it works."
         href="/recommend"
-        link="All fourteen"
+        link="All tools"
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <ul className="overflow-hidden rounded-3xl border border-line bg-island">
@@ -947,6 +947,18 @@ function ToolStrip() {
 
 /* ---------------------------------------------------------------- Home */
 
+/**
+ * Mounts its children only once they are within about a screen of the viewport, holding
+ * their place until then. The home screen is long; building all of it up front is most of
+ * the work a phone does on arrival.
+ */
+function Later({ children, height = 440 }: { children: React.ReactNode; height?: number }) {
+  const [show, setShow] = useState(false);
+  const ref = useInView<HTMLDivElement>(() => setShow(true), !show);
+  if (show) return <>{children}</>;
+  return <div ref={ref} style={{ minHeight: height }} aria-hidden />;
+}
+
 export function Tonight() {
   const week = useChannel('week');
   // Arriving here always starts at the top.
@@ -961,15 +973,30 @@ export function Tonight() {
       <div className="mx-auto mt-10 w-full max-w-[1480px] space-y-20 sm:space-y-24">
         <NowShowing />
         <InCinemas />
-        <ComingSoon />
-        <ChannelReel id="top" label="All-time" title="The top rated" aside="of all time" href="/discover?sort=rating&votes=5000" rank />
-        <MoodCards />
-        <ChannelReel id="gems" label="Hidden gems" title="Loved, barely seen" href="/recommend/hidden-gems" />
-        <ToolStrip />
+        {/* Everything below the first two sections mounts as it comes near the screen. */}
+        <Later>
+          <ComingSoon />
+        </Later>
+        <Later>
+          <ChannelReel id="top" label="All-time" title="The top rated" aside="of all time" href="/discover?sort=rating&votes=5000" rank />
+        </Later>
+        <Later height={520}>
+          <MoodCards />
+        </Later>
+        <Later>
+          <ChannelReel id="gems" label="Hidden gems" title="Loved, barely seen" href="/recommend/hidden-gems" />
+        </Later>
+        <Later height={620}>
+          <ToolStrip />
+        </Later>
         {HOME_GENRE_ROWS.map((g) => (
-          <GenreReel key={g} genre={g} />
+          <Later key={g}>
+            <GenreReel genre={g} />
+          </Later>
         ))}
-        <Footer />
+        <Later height={700}>
+          <Footer />
+        </Later>
       </div>
     </section>
   );

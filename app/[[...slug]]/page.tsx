@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getCollection, getMovie, getPerson } from '@/lib/tmdb/api';
+import { getCollection, getMovie, getPerson, getTv } from '@/lib/tmdb/api';
 import { safe } from '@/lib/tmdb/server';
 import { tmdbImage } from '@/lib/tmdb/images';
 import { siteUrl, yearOf } from '@/lib/utils';
@@ -63,6 +63,11 @@ const PLACES: Record<string, { title: string; description: string }> = {
     description: 'Franchises in release order, with runtime and progress.',
   },
   'recommend/upcoming': { title: 'Calendar', description: 'What is releasing, week by week.' },
+  'recommend/compare': {
+    title: 'Compare',
+    description: 'Two films side by side: ratings, runtime, cast and where to watch.',
+  },
+  tv: { title: 'TV Shows', description: 'Trending series, what is on the air, and the best rated of all time.' },
 };
 
 type Params = { params: { slug?: string[] } };
@@ -122,6 +127,27 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       description: (c.overview || `Every film in ${c.name}, in release order.`).slice(0, 160),
       alternates: { canonical: `/collection/${c.id}` },
       openGraph: { title: c.name, images: img ? [img] : [] },
+    };
+  }
+
+  if (slug[0] === 'tv' && id) {
+    const t = await safe(getTv(id));
+    if (!t) return { title: 'Series' };
+    const year = yearOf(t.first_air_date);
+    const title = `${t.name}${year ? ` (${year})` : ''}`;
+    const description = (t.overview || t.tagline || `Seasons, cast and where to watch ${t.name}.`).slice(0, 160);
+    const image = tmdbImage(t.backdrop_path, 'w1280') ?? tmdbImage(t.poster_path, 'w780');
+    return {
+      title,
+      description,
+      alternates: { canonical: `/tv/${t.id}` },
+      openGraph: {
+        title,
+        description,
+        type: 'video.tv_show',
+        images: image ? [{ url: image, width: 1280, height: 720, alt: title }] : [],
+      },
+      twitter: { card: 'summary_large_image', title, description, images: image ? [image] : [] },
     };
   }
 

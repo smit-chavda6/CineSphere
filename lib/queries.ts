@@ -6,6 +6,8 @@ import type {
   MovieSummary,
   Paginated,
   PersonDetails,
+  TvDetails,
+  TvSummary,
 } from '@/types/tmdb';
 
 /** React Query definitions shared by places and capsules. Everything goes through /api/tmdb. */
@@ -45,7 +47,25 @@ export const collectionQuery = (id: number) => ({
   staleTime: DAY,
 });
 
+/** A series with everything its page needs. */
+export const tvQuery = (id: number) => ({
+  queryKey: ['tv', id] as const,
+  queryFn: () =>
+    api<TvDetails>(`tv/${id}`, {
+      append_to_response: 'credits,videos,watch/providers,recommendations',
+      include_video_language: 'en,hi,ta,te,ml,kn,ko,ja,null',
+    }),
+  staleTime: DAY,
+});
+
 export type ListParams = Record<string, string | number>;
+
+/** A list of series (trending, on the air, top rated, or a discover query). */
+export const tvListQuery = (path: string, params: ListParams = {}) => ({
+  queryKey: ['tv-list', path, params] as const,
+  queryFn: () => api<Paginated<TvSummary>>(path, params),
+  staleTime: HALF_HOUR,
+});
 
 /** Same cache key as `fetchDiscover` in the recommendation pipeline, so results are shared. */
 export const discoverQuery = (params: ListParams) => ({

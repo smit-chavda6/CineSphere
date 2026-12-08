@@ -8,6 +8,12 @@ A movie recommendation website covering films from the silent era to upcoming re
 - **Discover**: every filter syncs to the URL. Include/exclude genres with AND/OR, year slider and decade chips, rating, vote floor, runtime, language (Indian languages pinned), country, streaming service + monetization, certification by region, cast/crew/keyword/company autocomplete, release status, sort, "hide seen", saved presets, infinite scroll with a "Load more" fallback.
 - **Movie / person / collection pages** with trailer, where to watch (JustWatch), cast and crew, keywords, franchise banner, similar, recommended and "more from this director". Each page has SEO metadata and JSON-LD.
 - **Recommendation tools**: For You, Mood picker, Because You Liked (taste blender), Swipe mode, Time fit, Watch together, Hidden gems, Decade time machine, Surprise me, Marathon planner, Upcoming calendar.
+- **TV shows**: a TV screen (trending, on the air, popular in your region, top rated, by genre), series pages with seasons, cast and where to watch, and a Series tab in search. Series cannot be saved to the library yet.
+- **Compare**: two films side by side (score, votes, runtime, genres, director, cast, box office, streaming), with a one-line verdict. The pair lives in the URL.
+- **My streaming services**: pick your services in Settings and switch on "Only show films on these"; every discover-based list honours it.
+- **Follow people**: follow an actor or director from their page; their upcoming films appear on the Calendar.
+- **Share a list**: any shelf or custom list becomes a link (`/library?list=…&ids=…`) that someone else can open and save.
+- **Trailers on hover**: rest the pointer on a poster and its trailer plays muted (switch it off in Settings).
 - **Library**: watchlist, seen, rated, not interested, custom lists, sort/filter, JSON export/import, and stats (hours watched, top genres/decades/directors). Everything is stored in `localStorage`, with every read and write wrapped in try/catch.
 - **Design: "Projector".** A premium, minimal dark interface in black and charcoal (light theme in Settings). The background is an interactive dot-field canvas that lights up under the pointer, and the navbar is one floating capsule with a Tools panel. Some pieces come from component libraries:
   - **Magic UI**: border beam, marquee, poster lens.

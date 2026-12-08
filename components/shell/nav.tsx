@@ -9,7 +9,7 @@ import { STATIONS, type StationId } from './stations';
  * shell stays mounted and the camera travels instead of the document reloading.
  */
 
-export type EntityKind = 'movie' | 'person' | 'collection';
+export type EntityKind = 'movie' | 'person' | 'collection' | 'tv';
 
 export interface Route {
   /** The place this URL belongs to, if it is one. */
@@ -37,7 +37,7 @@ export function parseRoute(pathname: string): Route {
   if (station) return { ...base, station };
   if (path === '/atlas' || path === '/recommend') return { ...base, overview: true };
   if (path === '/search') return { ...base, search: true };
-  const m = path.match(/^\/(movie|person|collection)\/(\d+)/);
+  const m = path.match(/^\/(movie|person|collection|tv)\/(\d+)/);
   if (m) return { ...base, entity: { kind: m[1] as EntityKind, id: Number(m[2]) } };
   return { ...base, overview: true, unknown: true };
 }

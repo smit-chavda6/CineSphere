@@ -70,6 +70,8 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
     filtersFromSearchParams(new URLSearchParams(spString ?? '')),
   );
   const [time, setTime] = useState(() => new URLSearchParams(spString ?? '').get('t') ?? '');
+  // "Only my services" from Settings narrows every discover request; say so beside the count.
+  const mine = useUi((s) => s.onlyMine && s.services.length > 0);
   const [sheet, setSheet] = useState(false);
   // Desktop: the filter panel can be folded away to give the posters the full width.
   const [side, setSide] = useState(true);
@@ -314,6 +316,7 @@ function DiscoverRoom({ mode }: { mode: 'discover' | 'timefit' }) {
               </span>
               <span className="text-[15px] text-dim">
                 {chips.length ? 'films match your filters' : 'films to explore'}
+                {mine && <span className="text-ink"> on your services</span>}
               </span>
             </p>
             {chips.length > 0 && (

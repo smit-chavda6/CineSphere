@@ -229,3 +229,48 @@ export interface Certification {
   meaning: string;
   order: number;
 }
+
+/* ------------------------------------------------------------ Series */
+
+export interface TvSummary {
+  id: number;
+  name: string;
+  original_name?: string;
+  overview: string;
+  poster_path: string | null;
+  backdrop_path: string | null;
+  first_air_date: string;
+  vote_average: number;
+  vote_count: number;
+  genre_ids: number[];
+  original_language: string;
+  popularity: number;
+}
+
+export interface TvSeason {
+  id: number;
+  name: string;
+  season_number: number;
+  episode_count: number;
+  air_date: string | null;
+  poster_path: string | null;
+  overview: string;
+}
+
+export interface TvDetails extends Omit<TvSummary, 'genre_ids'> {
+  genres: Genre[];
+  tagline: string | null;
+  status: string;
+  in_production: boolean;
+  last_air_date: string | null;
+  number_of_seasons: number;
+  number_of_episodes: number;
+  episode_run_time: number[];
+  seasons: TvSeason[];
+  created_by: { id: number; name: string; profile_path: string | null }[];
+  networks: { id: number; name: string; logo_path: string | null }[];
+  credits?: Credits;
+  videos?: { results: Video[] };
+  'watch/providers'?: { results: Record<string, WatchProviderRegion> };
+  recommendations?: Paginated<TvSummary>;
+}

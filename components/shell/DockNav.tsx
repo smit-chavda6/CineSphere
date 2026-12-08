@@ -29,7 +29,7 @@ export function DockNav({
       )}
     >
       {/* Phone tab bar */}
-      <ul className="hud pointer-events-auto grid w-full max-w-md grid-cols-5 rounded-2xl p-1.5 md:hidden">
+      <ul data-tour="tabs" className="hud pointer-events-auto grid w-full max-w-md grid-cols-5 rounded-2xl p-1.5 md:hidden">
         {MOBILE.map((id) => {
           const s = STATIONS.find((x) => x.id === id)!;
           const Icon = STATION_ICON[id];
@@ -50,7 +50,7 @@ export function DockNav({
             </li>
           );
         })}
-        <li>
+        <li data-tour="tabs-tools">
           <Go
             href="/recommend"
             aria-current={overview ? 'page' : undefined}

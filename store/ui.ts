@@ -16,12 +16,27 @@ interface UiState {
   openSearch: (seed?: string) => void;
   closeSearch: () => void;
 
+  /** The guided tour is showing. Not saved: whether it has been seen lives in localStorage. */
+  tour: boolean;
+  startTour: () => void;
+  endTour: () => void;
+
   theme: Theme;
   setTheme: (t: Theme) => void;
 
   /** How strongly suggestions favour films made in the viewer's region. */
   focus: Focus;
   setFocus: (f: Focus) => void;
+
+  /** Streaming services you have (TMDB provider ids), and whether to show only films on them. */
+  services: number[];
+  onlyMine: boolean;
+  toggleService: (id: number) => void;
+  setOnlyMine: (on: boolean) => void;
+
+  /** Play a muted trailer when the pointer rests on a poster. */
+  trailers: boolean;
+  setTrailers: (on: boolean) => void;
 
   /** Films you are carrying between places. They feed the Blender and Together. */
   pocket: CardMovie[];
@@ -48,11 +63,28 @@ export const useUi = create<UiState>()(
       openSearch: (seed = '') => set({ searchOpen: true, searchSeed: seed }),
       closeSearch: () => set({ searchOpen: false }),
 
+      tour: false,
+      startTour: () => set({ tour: true, searchOpen: false }),
+      endTour: () => set({ tour: false }),
+
       theme: 'night',
       setTheme: (theme) => set({ theme }),
 
       focus: 'mostly',
       setFocus: (focus) => set({ focus }),
+
+      services: [],
+      onlyMine: false,
+      toggleService: (id) =>
+        set((s) => {
+          const services = s.services.includes(id) ? s.services.filter((x) => x !== id) : [...s.services, id];
+          // Choosing a first service switches the filter on; removing the last switches it off.
+          return { services, onlyMine: services.length ? (s.services.length ? s.onlyMine : true) : false };
+        }),
+      setOnlyMine: (onlyMine) => set({ onlyMine }),
+
+      trailers: true,
+      setTrailers: (trailers) => set({ trailers }),
 
       pocket: [],
       carry: (m) => {
@@ -78,7 +110,14 @@ export const useUi = create<UiState>()(
       },
       storage: createJSONStorage(() => safeStorage('local')),
       skipHydration: true,
-      partialize: (s) => ({ theme: s.theme, pocket: s.pocket, focus: s.focus }),
+      partialize: (s) => ({
+        theme: s.theme,
+        pocket: s.pocket,
+        focus: s.focus,
+        services: s.services,
+        onlyMine: s.onlyMine,
+        trailers: s.trailers,
+      }),
     },
   ),
 );

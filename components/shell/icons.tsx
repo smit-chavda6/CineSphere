@@ -1,4 +1,6 @@
 import {
+  Scale,
+  Tv,
   Blend,
   Bookmark,
   CalendarDays,
@@ -33,4 +35,6 @@ export const STATION_ICON: Record<StationId, LucideIcon> = {
   marathon: ListVideo,
   calendar: CalendarDays,
   shelf: Bookmark,
+  compare: Scale,
+  tv: Tv,
 };

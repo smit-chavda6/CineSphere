@@ -14,6 +14,15 @@ export interface CustomList {
   createdAt: number;
 }
 
+/** An actor or director whose new films you want to hear about. */
+export interface Followed {
+  id: number;
+  name: string;
+  profile_path: string | null;
+  department?: string;
+  at: number;
+}
+
 export interface SwipeRecord {
   id: number;
   action: SwipeAction;
@@ -40,6 +49,7 @@ interface PersistedState {
   swipes: SwipeRecord[];
   savedFilters: SavedFilter[];
   recentSearches: string[];
+  following: Followed[];
 }
 
 interface Actions {
@@ -64,6 +74,8 @@ interface Actions {
   deleteFilter: (id: string) => void;
   addRecentSearch: (q: string) => void;
   clearRecentSearches: () => void;
+  /** Follows or unfollows a person. Returns true when they are now followed. */
+  toggleFollow: (p: Omit<Followed, 'at'>) => boolean;
   exportData: () => ExportShape;
   importData: (raw: unknown) => { ok: true } | { ok: false; error: string };
 }
@@ -107,6 +119,7 @@ const initial: PersistedState = {
   swipes: [],
   savedFilters: [],
   recentSearches: [],
+  following: [],
 };
 
 const omit = <T extends Record<number, unknown>>(rec: T, id: number): T => {
@@ -282,6 +295,16 @@ export const useLibrary = create<LibraryState>()(
         },
         clearRecentSearches: () => set({ recentSearches: [] }),
 
+        toggleFollow: (p) => {
+          const has = get().following.some((f) => f.id === p.id);
+          set((s) => ({
+            following: has
+              ? s.following.filter((f) => f.id !== p.id)
+              : [{ ...p, at: Date.now() }, ...s.following].slice(0, 40),
+          }));
+          return !has;
+        },
+
         exportData: () => {
           const s = get();
           const data: PersistedState = {
@@ -295,6 +318,7 @@ export const useLibrary = create<LibraryState>()(
             swipes: s.swipes,
             savedFilters: s.savedFilters,
             recentSearches: s.recentSearches,
+            following: s.following,
           };
           return { app: 'cinesphere', version: 1, exportedAt: new Date().toISOString(), ...data };
         },
@@ -334,6 +358,12 @@ export const useLibrary = create<LibraryState>()(
             savedFilters: Array.isArray(d.savedFilters)
               ? [...d.savedFilters, ...s.savedFilters].slice(0, 30)
               : s.savedFilters,
+            following: [
+              ...s.following,
+              ...(Array.isArray(d.following) ? d.following : []).filter(
+                (f) => f && typeof f.id === 'number' && !s.following.some((x) => x.id === f.id),
+              ),
+            ].slice(0, 40),
           }));
           return { ok: true };
         },
@@ -355,6 +385,7 @@ export const useLibrary = create<LibraryState>()(
         swipes: s.swipes,
         savedFilters: s.savedFilters,
         recentSearches: s.recentSearches,
+        following: s.following,
       }),
     },
   ),

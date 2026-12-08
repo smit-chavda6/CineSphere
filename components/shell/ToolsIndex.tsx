@@ -33,7 +33,7 @@ const WANTS: { say: string; ids: StationId[] }[] = [
 const RISE = { hidden: { opacity: 0, y: 26 }, visible: { opacity: 1, y: 0 } };
 
 /**
- * All fourteen tools.
+ * Every tool.
  * - A finder at the top: say what you want and it names the tool, plays a demo of it,
  *   and lights up the matching cards below while the rest step back.
  * - Each card is a picture first: three posters from your region, which give way to the
@@ -71,7 +71,7 @@ export function ToolsIndex({ current, unknown }: { current: StationId; unknown: 
             <p className="t-mono flex min-w-0 items-center gap-2.5 text-[10.5px] tracking-[0.22em] text-dim">
               <span className="text-ink">{unknown ? 'Page not found' : 'All tools'}</span>
               <span className="h-px w-6 shrink-0 bg-ink/30" aria-hidden />
-              <span className="truncate">{unknown ? 'error 404' : 'fourteen tools in four groups'}</span>
+              <span className="truncate">{unknown ? 'error 404' : `${order.length} tools in four groups`}</span>
             </p>
           </div>
           <div className="mt-6 grid gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-end">
@@ -83,7 +83,7 @@ export function ToolsIndex({ current, unknown }: { current: StationId; unknown: 
             <p className="max-w-xl text-[clamp(1rem,1.3vw,1.12rem)] leading-relaxed text-dim lg:pb-2">
               {unknown
                 ? 'The link may be old or mistyped. Everything CineSphere can do is below.'
-                : 'Watch each tool at work, tell it what you want and it points to the right one, or browse all fourteen below.'}
+                : 'Watch each tool at work, tell it what you want and it points to the right one, or browse them all below.'}
             </p>
           </div>
           <span className="room-rule mt-8 block h-px sm:mt-10" aria-hidden />
@@ -274,7 +274,7 @@ function ToolCard({
   const info = TOOL_INFO[id];
   const Icon = STATION_ICON[id];
   const [live, setLive] = useState(false);
-  // Start each card somewhere else in the list so the fourteen cards show different films.
+  // Start each card somewhere else in the list so the cards show different films.
   const mine = useMemo(
     () => (films.length ? [...films.slice(offset % films.length), ...films.slice(0, offset % films.length)] : films),
     [films, offset],

@@ -11,8 +11,8 @@ import { STATION, STATIONS, type StationId } from './stations';
 import { cn } from '@/lib/utils';
 
 const COLUMNS: { title: string; ids: StationId[] }[] = [
-  { title: 'Browse', ids: ['tonight', 'archive', 'calendar', 'decades', 'gems'] },
-  { title: 'Decide', ids: ['moods', 'timefit', 'dice', 'together', 'marathon'] },
+  { title: 'Browse', ids: ['tonight', 'archive', 'tv', 'calendar', 'decades', 'gems'] },
+  { title: 'Decide', ids: ['moods', 'timefit', 'dice', 'together', 'compare', 'marathon'] },
   { title: 'Yours', ids: ['foryou', 'blender', 'swipe', 'shelf'] },
 ];
 

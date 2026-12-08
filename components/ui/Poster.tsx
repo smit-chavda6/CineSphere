@@ -13,7 +13,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, Backpack, Check, Eye, Loader2, Plus, Search, Star, X } from 'lucide-react';
 import { api } from '@/lib/tmdb/browser';
+import { createPortal } from 'react-dom';
 import { filmQuery } from '@/lib/queries';
+import { pickTrailer } from '@/lib/tmdb/videos';
 import { useDebounced } from '@/lib/hooks';
 import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
@@ -37,6 +39,54 @@ export function droppedFilm(e: DragEvent): CardMovie | null {
   } catch {
     return null;
   }
+}
+
+/* ---------------------------------------------------------------- Trailer on hover */
+
+const PEEK_W = 380;
+
+/**
+ * A muted trailer that opens over a poster the pointer has rested on. It is drawn in a
+ * portal (so a scrolling row cannot clip it) and ignores the pointer, so the poster under
+ * it still receives the hover and the click. Films without a trailer show nothing.
+ */
+function TrailerPeek({ movie, at }: { movie: CardMovie; at: DOMRect }) {
+  const q = useQuery(filmQuery(movie.id));
+  const trailer = q.data ? pickTrailer(q.data.videos?.results ?? []) : null;
+  if (!trailer || typeof document === 'undefined') return null;
+
+  const height = PEEK_W * (9 / 16) + 76;
+  const left = Math.max(12, Math.min(window.innerWidth - PEEK_W - 12, at.left + at.width / 2 - PEEK_W / 2));
+  const top = Math.max(84, Math.min(window.innerHeight - height - 12, at.top + at.height / 2 - height / 2));
+  const genres = q.data?.genres.slice(0, 3).map((g) => g.name).join(' · ');
+
+  return createPortal(
+    <div
+      aria-hidden
+      className="trailer-peek pointer-events-none fixed z-[70] overflow-hidden rounded-2xl bg-island shadow-[0_40px_90px_-20px_rgba(0,0,0,0.95)] ring-1 ring-white/20"
+      style={{ left, top, width: PEEK_W }}
+    >
+      <div className="relative aspect-video bg-black">
+        <iframe
+          className="absolute inset-0 h-full w-full"
+          src={`https://www.youtube-nocookie.com/embed/${trailer.key}?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&start=5`}
+          title=""
+          tabIndex={-1}
+          allow="autoplay; encrypted-media"
+        />
+        <span className="absolute left-3 top-3 rounded-full bg-black/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-white backdrop-blur-md">
+          Trailer · muted
+        </span>
+      </div>
+      <div className="px-4 py-3">
+        <p className="truncate text-[15px] font-semibold">{movie.title}</p>
+        <p className="mt-0.5 truncate text-[12px] text-dim">
+          {[yearOf(movie.release_date), genres].filter(Boolean).join(' · ')} · click the poster to open
+        </p>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 /* ---------------------------------------------------------------- PosterTile */
@@ -78,11 +128,32 @@ export function PosterTile({
   const year = yearOf(movie.release_date);
   const rating = movie.vote_average ?? 0;
 
+  // Rest the pointer on a poster for a moment and its trailer plays, muted, beside it.
+  const trailers = useUi((s) => s.trailers);
+  const [peek, setPeek] = useState<DOMRect | null>(null);
+  const rest = useRef<ReturnType<typeof setTimeout>>();
+  const endPeek = () => {
+    clearTimeout(rest.current);
+    setPeek(null);
+  };
+  useEffect(() => () => clearTimeout(rest.current), []);
+
   return (
     <article
       className={cn('group/tile relative min-w-0', className)}
       draggable
+      onPointerEnter={(e) => {
+        if (!trailers || e.pointerType !== 'mouse') return;
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const el = e.currentTarget;
+        clearTimeout(rest.current);
+        rest.current = setTimeout(() => setPeek(el.getBoundingClientRect()), 950);
+      }}
+      onPointerLeave={endPeek}
+      onPointerDown={endPeek}
+      onWheel={endPeek}
       onDragStart={(e) => {
+        endPeek();
         e.dataTransfer.setData(
           FILM_MIME,
           JSON.stringify({
@@ -174,6 +245,7 @@ export function PosterTile({
       </div>
       {note && <div className="mt-1.5 text-[12.5px] leading-snug text-dim">{note}</div>}
       {children}
+      {peek && <TrailerPeek movie={movie} at={peek} />}
     </article>
   );
 }

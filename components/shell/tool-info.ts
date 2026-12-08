@@ -91,6 +91,18 @@ export const TOOL_INFO: Record<StationId, ToolInfo> = {
     steps: ['Scroll the weeks', 'Press the bell on a film', 'It lands on your watchlist'],
     time: 'A quick look',
   },
+  compare: {
+    pitch: 'Two films next to each other: ratings, length, people and where to watch.',
+    when: 'you are stuck between two',
+    steps: ['Pick two films', 'Read them side by side', 'Open the winner'],
+    time: '20 seconds',
+  },
+  tv: {
+    pitch: 'Series that are trending, on the air now, and the best rated of all time.',
+    when: 'you want a show, not a film',
+    steps: ['Browse the rows', 'Open a series', 'See its seasons and where to watch'],
+    time: 'A quick browse',
+  },
   shelf: {
     pitch: 'Your watchlist, seen films, ratings, your own lists and viewing stats.',
     when: 'you want something you already saved',
@@ -114,11 +126,11 @@ export const TOOL_GROUPS: { title: string; note: string; ids: StationId[] }[] = 
   {
     title: 'Decide with others, or settle in',
     note: 'For a group, or a whole series.',
-    ids: ['together', 'marathon'],
+    ids: ['together', 'compare', 'marathon'],
   },
   {
     title: 'Browse what is out there',
     note: 'New releases, every filter, any era, the overlooked.',
-    ids: ['tonight', 'archive', 'calendar', 'decades', 'gems'],
+    ids: ['tonight', 'archive', 'tv', 'calendar', 'decades', 'gems'],
   },
 ];

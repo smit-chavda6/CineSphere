@@ -126,7 +126,7 @@ export function TopBar({
 
         <span aria-hidden className="mx-1 hidden h-5 w-px bg-line md:block" />
 
-        <nav aria-label="Main" className="relative hidden md:block" onMouseLeave={() => setHover(null)}>
+        <nav aria-label="Main" data-tour="nav" className="relative hidden md:block" onMouseLeave={() => setHover(null)}>
           <ul className="flex items-center">
             {PRIMARY.map((s) => {
               const on = !overview && station === s.id;
@@ -161,6 +161,7 @@ export function TopBar({
                 aria-haspopup="true"
                 aria-expanded={menu}
                 aria-controls="nav-tools"
+                data-tour="tools"
                 onClick={() => setMenu((m) => !m)}
                 onMouseEnter={() => setHover('tools')}
                 onFocus={() => setHover('tools')}
@@ -191,17 +192,19 @@ export function TopBar({
           type="button"
           onClick={() => openSearch()}
           aria-label="Search films, people and franchises (press / or Ctrl+K)"
+          data-tour="search"
           className={cn(
             'group/search relative ml-auto flex h-10 min-w-0 items-center gap-2.5 rounded-full border border-line bg-ink/[0.03] px-3 text-[13.5px] text-dim transition-[width,background-color,color,border-color] duration-500 ease-expo hover:border-ink/25 hover:bg-ink/[0.07] hover:text-ink',
-            tight ? 'w-10 justify-center lg:w-44' : 'w-10 justify-center md:w-44 md:justify-start lg:w-60 lg:hover:w-72',
+            // With five destinations in the bar, the search field only spells itself out on wide screens.
+            tight ? 'w-10 justify-center xl:w-44 xl:justify-start' : 'w-10 justify-center lg:w-44 lg:justify-start xl:w-60 xl:hover:w-72',
           )}
         >
           <Search className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover/search:scale-110" aria-hidden />
-          <span className={cn('hidden truncate', tight ? 'lg:inline' : 'md:inline')}>Search</span>
+          <span className={cn('hidden truncate', tight ? 'xl:inline' : 'lg:inline')}>Search</span>
           <kbd
             className={cn(
               'ml-auto hidden rounded-md border border-line px-1.5 font-mono text-[10px]',
-              tight ? 'lg:inline' : 'md:inline',
+              tight ? 'xl:inline' : 'lg:inline',
             )}
           >
             /
@@ -274,7 +277,7 @@ export function TopBar({
                   className="group/all mt-1.5 flex items-center justify-between rounded-2xl border-t border-line px-3.5 py-3 text-[13px] text-dim transition-colors hover:text-ink"
                 >
                   <span>
-                    See all fourteen on one screen <kbd className="ml-1.5 rounded-md border border-line px-1.5 font-mono text-[10px]">M</kbd>
+                    See every tool on one screen <kbd className="ml-1.5 rounded-md border border-line px-1.5 font-mono text-[10px]">M</kbd>
                   </span>
                   <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover/all:-translate-y-0.5 group-hover/all:translate-x-0.5" aria-hidden />
                 </Go>

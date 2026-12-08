@@ -8,7 +8,7 @@ import { Pic } from '@/components/ui/kit';
 import { usePrefersReducedMotion } from '@/lib/hooks';
 import { useChannel } from '@/lib/channels';
 import { useMoodFilms } from '@/lib/mood-films';
-import { collectionQuery, filmLiteQuery } from '@/lib/queries';
+import { collectionQuery, filmLiteQuery, tvListQuery } from '@/lib/queries';
 import { api } from '@/lib/tmdb/browser';
 import { MOODS } from '@/config/moods';
 import { GENRE_NAMES } from '@/config/genres';
@@ -698,6 +698,56 @@ function LibraryDemo({ films, on }: DemoProps) {
   );
 }
 
+/* ------------------------------------------------------------ Compare */
+/** Two films and their real scores; the higher one is marked. */
+function CompareDemo({ films, on }: DemoProps) {
+  const n = useTick(2600, on);
+  const L = films.length;
+  const pair = [films[(n * 2) % L], films[(n * 2 + 1) % L]];
+  const [x, y] = pair.map((f) => f.vote_average ?? 0);
+  const win = x === y ? -1 : x > y ? 0 : 1;
+  return (
+    <div className="grid w-full grid-cols-2 gap-3">
+      {pair.map((f, i) => (
+        <div key={i} className="relative">
+          <Swap film={f} />
+          <span
+            className={cn(
+              pill,
+              'absolute -bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 transition-colors duration-300',
+              win !== i && 'bg-island text-dim ring-1 ring-line',
+            )}
+          >
+            <Star className="h-3 w-3 fill-current" /> {(f.vote_average ?? 0).toFixed(1)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ TV Shows */
+/** Series trending this week, with each one's real first year. */
+function TvDemo({ on }: DemoProps) {
+  const n = useTick(2200, on);
+  const q = useQuery({ ...tvListQuery('trending/tv/week'), enabled: on });
+  const shows = (q.data?.results ?? []).filter((s) => s.poster_path).slice(0, 12);
+  if (shows.length < 3) return <div className="h-[240px] w-full" />;
+  const at = n % shows.length;
+  const show = shows[at];
+  return (
+    <div className="mx-auto w-[62%]">
+      <div className="relative">
+        <Swap film={{ id: show.id, title: show.name, poster_path: show.poster_path }} />
+        <span className={cn(pill, 'absolute -left-4 top-4')}>series</span>
+      </div>
+      <p className="mt-3 truncate text-center font-mono text-[10.5px] uppercase tracking-wider text-dim">
+        {show.name} · {show.first_air_date.slice(0, 4)}
+      </p>
+    </div>
+  );
+}
+
 const DEMOS: Record<StationId, (p: DemoProps) => JSX.Element | null> = {
   tonight: HomeDemo,
   archive: DiscoverDemo,
@@ -713,6 +763,8 @@ const DEMOS: Record<StationId, (p: DemoProps) => JSX.Element | null> = {
   marathon: MarathonDemo,
   calendar: CalendarDemo,
   shelf: LibraryDemo,
+  compare: CompareDemo,
+  tv: TvDemo,
 };
 
 /**

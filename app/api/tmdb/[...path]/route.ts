@@ -19,10 +19,17 @@ const ALLOWED: RegExp[] = [
   /^configuration\/(languages|countries)$/,
   /^watch\/providers\/(movie|regions)$/,
   /^certification\/movie\/list$/,
+  // Series
+  /^discover\/tv$/,
+  /^tv\/\d+$/,
+  /^tv\/(popular|top_rated|on_the_air|airing_today)$/,
+  /^trending\/tv\/(day|week)$/,
+  /^search\/tv$/,
 ];
 
 const LONG_CACHE: RegExp[] = [
   /^movie\/\d+/,
+  /^tv\/\d+/,
   /^person\/\d+/,
   /^collection\/\d+/,
   /^genre\//,

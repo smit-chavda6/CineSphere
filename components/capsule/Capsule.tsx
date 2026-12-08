@@ -9,6 +9,7 @@ import type { TrailStop } from '@/components/shell/Stage';
 import { FilmCapsule } from './FilmCapsule';
 import { PersonCapsule } from './PersonCapsule';
 import { CollectionCapsule } from './CollectionCapsule';
+import { TvCapsule } from './TvCapsule';
 import { cn } from '@/lib/utils';
 
 interface Props {
@@ -72,6 +73,8 @@ export function Capsule({ kind, id, trail, onName, onClose, reduced }: Props) {
           <FilmCapsule id={id} onName={name} />
         ) : kind === 'person' ? (
           <PersonCapsule id={id} onName={name} />
+        ) : kind === 'tv' ? (
+          <TvCapsule id={id} onName={name} />
         ) : (
           <CollectionCapsule id={id} onName={name} />
         )}

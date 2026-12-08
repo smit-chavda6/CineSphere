@@ -21,6 +21,10 @@ export function Backdrop({ reduced }: { reduced: boolean }) {
     const ctx = el?.getContext('2d');
     if (!el || !ctx) return;
 
+    // Phones and tablets get the field drawn once and left still. There is no pointer to
+    // follow, and a canvas repainting under the blurred navbar and tab bar forces those to
+    // re-blur every frame, which is most of what makes a mid-range phone feel slow.
+    const still = reduced || window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
     const rgb = day ? '14,14,16' : '255,255,255';
     const base = day ? 0.16 : 0.1;
     let w = 0;
@@ -75,7 +79,7 @@ export function Backdrop({ reduced }: { reduced: boolean }) {
     };
     const start = () => {
       cancelAnimationFrame(raf);
-      if (reduced) draw(0);
+      if (still) draw(0);
       else if (!document.hidden) raf = requestAnimationFrame(loop);
     };
     const move = (e: PointerEvent) => {
@@ -88,14 +92,14 @@ export function Backdrop({ reduced }: { reduced: boolean }) {
     };
     const onResize = () => {
       resize();
-      if (reduced) draw(0);
+      if (still) draw(0);
     };
 
     resize();
     start();
     window.addEventListener('resize', onResize);
     document.addEventListener('visibilitychange', start);
-    if (!reduced) {
+    if (!still) {
       window.addEventListener('pointermove', move, { passive: true });
       document.documentElement.addEventListener('pointerleave', leave);
     }

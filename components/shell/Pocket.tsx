@@ -70,6 +70,7 @@ export function Pocket() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Pocket: ${pocket.length} film${pocket.length === 1 ? '' : 's'} carried`}
+        data-tour="pocket"
         onClick={() => setOpen((o) => !o)}
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes(FILM_MIME)) {

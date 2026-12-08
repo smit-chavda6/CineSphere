@@ -1,17 +1,20 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
+import { filmLiteQuery } from '@/lib/queries';
+import { go, useRoomActive } from '@/components/shell/nav';
 import { motion } from 'motion/react';
-import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Star, ThumbsDown, Trash2, Upload, X } from 'lucide-react';
+import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Share2, Star, ThumbsDown, Trash2, Upload, X } from 'lucide-react';
 import { useLibrary } from '@/store/library';
 import { GENRES, GENRE_NAMES } from '@/config/genres';
 import { featureQuery } from '@/lib/recommend/pipeline';
 import { formatRuntime } from '@/lib/recommend/time';
 import { EmptyNote, GRID, GridSkeleton, Room } from '@/components/ui/kit';
-import { PosterTile } from '@/components/ui/Poster';
+import { PosterGrid, PosterTile } from '@/components/ui/Poster';
 import { cn, mapLimit, yearOf } from '@/lib/utils';
-import type { MovieSnapshot } from '@/types/app';
+import type { CardMovie, MovieSnapshot } from '@/types/app';
 
 type TabKey = 'watchlist' | 'seen' | 'rated' | 'not' | 'stats' | `list:${string}`;
 const SHELF_ICON = { watchlist: Bookmark, seen: Eye, rated: Star, not: ThumbsDown, stats: BarChart3 };
@@ -35,6 +38,17 @@ export function Shelf() {
   const [message, setMessage] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   useEnrichSeen();
+
+  // A shared list arrives in the address: /library?list=Weekend&ids=27205.157336
+  const active = useRoomActive();
+  const sp = useSearchParams();
+  const idsParam = active ? (sp?.get('ids') ?? '') : '';
+  const sharedName = (sp?.get('list') ?? 'Shared list').slice(0, 60);
+  const sharedIds = useMemo(
+    () =>
+      Array.from(new Set(idsParam.split('.').map(Number).filter((n) => Number.isInteger(n) && n > 0))).slice(0, 120),
+    [idsParam],
+  );
 
   const entries = useMemo<Entry[]>(() => {
     const m = lib.movies;
@@ -115,6 +129,23 @@ export function Shelf() {
       setMessage(res.ok ? 'Imported — your lists were merged.' : res.error);
     } catch {
       setMessage('That file could not be read as JSON.');
+    }
+  };
+
+  /** Copies a link to this shelf: just its name and film ids, nothing else about you. */
+  const share = async (label: string) => {
+    const ids = entries.map((e) => e.movie.id).slice(0, 120);
+    const url = `${window.location.origin}/library?list=${encodeURIComponent(label)}&ids=${ids.join('.')}`;
+    try {
+      // The phone share sheet where there is one; otherwise the clipboard.
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: `${label} — CineSphere`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setMessage(`Link copied. Anyone who opens it sees “${label}” (${ids.length} film${ids.length === 1 ? '' : 's'}).`);
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') setMessage('Could not copy the link. Your browser blocked it.');
     }
   };
 
@@ -238,6 +269,20 @@ export function Shelf() {
           </nav>
 
           <div className="min-w-0">
+          {sharedIds.length > 0 && (
+            <SharedList
+              name={sharedName}
+              ids={sharedIds}
+              onSave={(films) => {
+                const id = lib.createList(sharedName);
+                films.forEach((f) => lib.toggleInList(id, f));
+                go('/library', { replace: true });
+                pickTab(`list:${id}`);
+                setMessage(`Saved “${sharedName}” to your lists.`);
+              }}
+              onDismiss={() => go('/library', { replace: true })}
+            />
+          )}
           {message && (
             <p role="status" className="navbar-panel fade-in mb-5 flex items-center justify-between gap-4 rounded-2xl px-4 py-3 text-sm">
               {message}
@@ -262,7 +307,15 @@ export function Shelf() {
               )}
             </div>
             {tab !== 'stats' && entries.length > 0 && (
-              <label className="relative w-full sm:w-64">
+              <div className="flex w-full items-center gap-2 sm:w-auto">
+              <button
+                type="button"
+                className="btn shrink-0"
+                onClick={() => share(tabs.find((t) => t.value === tab)?.label ?? 'My list')}
+              >
+                <Share2 className="h-4 w-4" aria-hidden /> Share
+              </button>
+              <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
                 <span className="sr-only">Find in this shelf</span>
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" aria-hidden />
                 <input
@@ -272,6 +325,7 @@ export function Shelf() {
                   onChange={(e) => setFind(e.target.value)}
                 />
               </label>
+              </div>
             )}
           </div>
 
@@ -597,4 +651,60 @@ function useEnrichSeen() {
       });
     });
   }, [hydrated, qc]);
+}
+
+/** A list someone sent you: its films, and a button to keep it. */
+function SharedList({
+  name,
+  ids,
+  onSave,
+  onDismiss,
+}: {
+  name: string;
+  ids: number[];
+  onSave: (films: CardMovie[]) => void;
+  onDismiss: () => void;
+}) {
+  const results = useQueries({ queries: ids.map((id) => filmLiteQuery(id)) });
+  const films: CardMovie[] = results
+    .map((r) => r.data)
+    .filter((d): d is NonNullable<typeof d> => Boolean(d))
+    .map((d) => ({
+      id: d.id,
+      title: d.title,
+      poster_path: d.poster_path,
+      backdrop_path: d.backdrop_path,
+      release_date: d.release_date,
+      vote_average: d.vote_average,
+      vote_count: d.vote_count,
+      original_language: d.original_language,
+      genre_ids: d.genres.map((g) => g.id),
+    }));
+  const loading = results.some((r) => r.isLoading);
+
+  return (
+    <section aria-label="Shared list" className="mb-10 rounded-3xl border border-ink/25 bg-island p-5 sm:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="t-mono flex items-center gap-2.5 text-dim">
+            <span className="h-px w-7 bg-ink/40" aria-hidden />
+            Shared with you
+          </p>
+          <h2 className="t-display mt-2 truncate text-[clamp(1.6rem,3vw,2.4rem)] tracking-[-0.03em]">{name}</h2>
+          <p className="mt-1 text-[14.5px] text-dim">
+            {loading ? 'Loading…' : `${films.length} film${films.length === 1 ? '' : 's'}`}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" className="btn-solid" disabled={!films.length || loading} onClick={() => onSave(films)}>
+            <Plus className="h-4 w-4" aria-hidden /> Save to my lists
+          </button>
+          <button type="button" className="btn" onClick={onDismiss}>
+            Dismiss
+          </button>
+        </div>
+      </div>
+      <div className="mt-6">{loading && !films.length ? <GridSkeleton count={6} /> : <PosterGrid movies={films} />}</div>
+    </section>
+  );
 }

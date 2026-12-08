@@ -1,4 +1,6 @@
 import { friendlyMessage, type TmdbErrorCode, codeForStatus } from './errors';
+import { useUi } from '@/store/ui';
+import { useLibrary } from '@/store/library';
 
 /** Error thrown by the browser API helper; carries an HTTP status for retry decisions. */
 export class ApiError extends Error {
@@ -27,6 +29,17 @@ export async function api<T>(
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === '') continue;
     qs.set(k, String(v));
+  }
+  // "Only my services" (Settings) applies to every discover request in one place: Discover,
+  // Moods, Hidden Gems, Time Machine, Surprise Me, For You and the rows built on discover.
+  // A request that already names its own providers is left alone.
+  if (path === 'discover/movie' && !qs.has('with_watch_providers')) {
+    const { services, onlyMine } = useUi.getState();
+    if (onlyMine && services.length) {
+      qs.set('with_watch_providers', services.join('|'));
+      qs.set('watch_region', qs.get('watch_region') ?? useLibrary.getState().region);
+      if (!qs.has('with_watch_monetization_types')) qs.set('with_watch_monetization_types', 'flatrate|free|ads');
+    }
   }
   const query = qs.toString();
   let res: Response;

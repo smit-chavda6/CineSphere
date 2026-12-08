@@ -10,6 +10,7 @@ import { useLibrary } from '@/store/library';
 import { useUi } from '@/store/ui';
 import { EmptyNote, ErrorNote, GRID, GridSkeleton, Pic, Seg } from '@/components/ui/kit';
 import { PosterGrid } from '@/components/ui/Poster';
+import { TvTile } from '@/components/ui/TvTile';
 import { Go } from './nav';
 import type {
   CollectionSummary,
@@ -17,16 +18,18 @@ import type {
   MovieSummary,
   Paginated,
   PersonSummary,
+  TvSummary,
 } from '@/types/tmdb';
 
-type Tab = 'movie' | 'person' | 'collection' | 'keyword';
+type Tab = 'movie' | 'tv' | 'person' | 'collection' | 'keyword';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'movie', label: 'Films' },
+  { value: 'tv', label: 'Series' },
   { value: 'person', label: 'People' },
   { value: 'collection', label: 'Franchises' },
   { value: 'keyword', label: 'Themes' },
 ];
-type Hit = MovieSummary | PersonSummary | CollectionSummary | Keyword;
+type Hit = MovieSummary | TvSummary | PersonSummary | CollectionSummary | Keyword;
 
 /** Search, as a lens laid over wherever you are. Opens with "/" or Ctrl/⌘+K. */
 export function Spyglass({ onClose }: { onClose: () => void }) {
@@ -102,7 +105,7 @@ export function Spyglass({ onClose }: { onClose: () => void }) {
               <p className="t-mono flex min-w-0 items-center gap-2.5 text-[10.5px] tracking-[0.22em] text-dim">
                 <span className="text-ink">Search</span>
                 <span className="h-px w-6 shrink-0 bg-ink/30" aria-hidden />
-                <span className="truncate">films, people, franchises, themes</span>
+                <span className="truncate">films, series, people, franchises, themes</span>
               </p>
               <button
                 type="button"
@@ -132,7 +135,7 @@ export function Spyglass({ onClose }: { onClose: () => void }) {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && q.trim() && addRecent(q.trim())}
-                placeholder="Search a film, a person, a franchise…"
+                placeholder="Search a film, a series, a person…"
                 className="search-input"
               />
               {search.isFetching ? (
@@ -211,6 +214,14 @@ export function Spyglass({ onClose }: { onClose: () => void }) {
                 </EmptyNote>
               ) : tab === 'movie' ? (
                 <PosterGrid movies={results as MovieSummary[]} />
+              ) : tab === 'tv' ? (
+                <ul className={GRID}>
+                  {(results as TvSummary[]).map((t) => (
+                    <li key={t.id}>
+                      <TvTile show={t} />
+                    </li>
+                  ))}
+                </ul>
               ) : tab === 'keyword' ? (
                 <ul className="flex flex-wrap gap-2">
                   {(results as Keyword[]).map((k) => (

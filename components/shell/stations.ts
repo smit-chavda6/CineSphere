@@ -17,7 +17,9 @@ export type StationId =
   | 'dice'
   | 'marathon'
   | 'calendar'
-  | 'shelf';
+  | 'shelf'
+  | 'compare'
+  | 'tv';
 
 export interface Station {
   id: StationId;
@@ -48,6 +50,8 @@ export const STATIONS: Station[] = [
   { id: 'dice', name: 'Surprise Me', place: 'let fate pick', path: '/recommend/surprise', icon: 'Dice5', hue: ['#f87171', '#fbbf24'] },
   { id: 'marathon', name: 'Marathons', place: 'franchises in order', path: '/recommend/marathon', icon: 'ListVideo', hue: ['#60a5fa', '#34d399'] },
   { id: 'calendar', name: 'Calendar', place: 'what is releasing next', path: '/recommend/upcoming', icon: 'CalendarDays', hue: ['#818cf8', '#f472b6'] },
+  { id: 'compare', name: 'Compare', place: 'two films, side by side', path: '/recommend/compare', icon: 'Scale', hue: ['#ffffff', '#6e6e74'] },
+  { id: 'tv', name: 'TV Shows', place: 'series worth starting', path: '/tv', icon: 'Tv', hue: ['#ffffff', '#6e6e74'], primary: true },
   { id: 'shelf', name: 'Library', place: 'your watchlist and ratings', path: '/library', icon: 'Bookmark', hue: ['#4cc9ff', '#34d399'], primary: true },
 ];
 
