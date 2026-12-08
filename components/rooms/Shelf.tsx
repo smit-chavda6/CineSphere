@@ -13,11 +13,18 @@ import { featureQuery } from '@/lib/recommend/pipeline';
 import { formatRuntime } from '@/lib/recommend/time';
 import { EmptyNote, GRID, GridSkeleton, Room } from '@/components/ui/kit';
 import { PosterGrid, PosterTile } from '@/components/ui/Poster';
+import { TvTile } from '@/components/ui/TvTile';
 import { cn, mapLimit, yearOf } from '@/lib/utils';
 import type { CardMovie, MovieSnapshot } from '@/types/app';
 
 type TabKey = 'watchlist' | 'seen' | 'rated' | 'not' | 'stats' | `list:${string}`;
-const SHELF_ICON = { watchlist: Bookmark, seen: Eye, rated: Star, not: ThumbsDown, stats: BarChart3 };
+const SHELF_ICON = {
+  watchlist: Bookmark,
+  seen: Eye,
+  rated: Star,
+  not: ThumbsDown,
+  stats: BarChart3,
+};
 
 type SortKey = 'added' | 'title' | 'year' | 'rating' | 'runtime';
 interface Entry {
@@ -150,9 +157,9 @@ export function Shelf() {
   };
 
   const tabs: { value: TabKey; label: string; count?: number }[] = [
-    { value: 'watchlist', label: 'Watchlist', count: Object.keys(lib.watchlist).length },
-    { value: 'seen', label: 'Seen', count: Object.keys(lib.seen).length },
-    { value: 'rated', label: 'Rated', count: Object.keys(lib.ratings).length },
+    { value: 'watchlist', label: 'Watchlist', count: Object.keys(lib.watchlist).length + Object.keys(lib.tvWatchlist).length },
+    { value: 'seen', label: 'Seen', count: Object.keys(lib.seen).length + Object.keys(lib.tvSeen).length },
+    { value: 'rated', label: 'Rated', count: Object.keys(lib.ratings).length + Object.keys(lib.tvRatings).length },
     { value: 'not', label: 'Not for me', count: Object.keys(lib.notInterested).length },
     ...lib.lists.map((l) => ({
       value: `list:${l.id}` as TabKey,
@@ -161,6 +168,36 @@ export function Shelf() {
     })),
     { value: 'stats', label: 'Stats' },
   ];
+  // Series sit on the same three shelves as films: Watchlist, Watched and Rated.
+  const tvRec: Record<number, { addedAt?: number; at?: number }> | null =
+    tab === 'watchlist' ? lib.tvWatchlist : tab === 'seen' ? lib.tvSeen : tab === 'rated' ? lib.tvRatings : null;
+  const tvTotal = tvRec ? Object.keys(tvRec).length : 0;
+  const tvEntries = useMemo(() => {
+    if (!tvRec) return [];
+    const f = find.trim().toLowerCase();
+    const list = Object.entries(tvRec)
+      .map(([id, v]) => ({ show: lib.series[Number(id)], at: v.addedAt ?? v.at ?? 0 }))
+      .filter(
+        (e) =>
+          Boolean(e.show) &&
+          (!f || e.show.name.toLowerCase().includes(f)) &&
+          (genre === '' || e.show.genre_ids.includes(genre)) &&
+          (decade === '' || Math.floor((yearOf(e.show.first_air_date) ?? 0) / 10) * 10 === decade),
+      );
+    const by: Record<SortKey, (a: (typeof list)[number], b: (typeof list)[number]) => number> = {
+      added: (a, b) => b.at - a.at,
+      title: (a, b) => a.show.name.localeCompare(b.show.name),
+      year: (a, b) => (b.show.first_air_date ?? '').localeCompare(a.show.first_air_date ?? ''),
+      rating: (a, b) => (b.show.vote_average ?? 0) - (a.show.vote_average ?? 0),
+      runtime: (a, b) => b.at - a.at,
+    };
+    return list.sort(by[sort]);
+  }, [tvRec, find, genre, decade, sort, lib.series]);
+  const total = entries.length + tvTotal;
+  const countLine = (films: number, series: number) =>
+    [films || !series ? `${films} film${films === 1 ? '' : 's'}` : '', series ? `${series} series` : '']
+      .filter(Boolean)
+      .join(' · ');
   const activeList = tab.startsWith('list:')
     ? lib.lists.find((l) => l.id === tab.slice(5))
     : undefined;
@@ -300,21 +337,21 @@ export function Shelf() {
               </h2>
               {tab !== 'stats' && (
                 <p className="mt-1.5 text-[15px] text-dim">
-                  {shownF.length === entries.length
-                    ? `${entries.length} film${entries.length === 1 ? '' : 's'}`
-                    : `${shownF.length} of ${entries.length} films`}
+                  {shownF.length + tvEntries.length === total
+                    ? countLine(entries.length, tvTotal)
+                    : `${shownF.length + tvEntries.length} of ${total} shown`}
                 </p>
               )}
             </div>
-            {tab !== 'stats' && entries.length > 0 && (
+            {tab !== 'stats' && total > 0 && (
               <div className="flex w-full items-center gap-2 sm:w-auto">
-              <button
+              {entries.length > 0 && <button
                 type="button"
                 className="btn shrink-0"
                 onClick={() => share(tabs.find((t) => t.value === tab)?.label ?? 'My list')}
               >
                 <Share2 className="h-4 w-4" aria-hidden /> Share
-              </button>
+              </button>}
               <label className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
                 <span className="sr-only">Find in this shelf</span>
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-dim" aria-hidden />
@@ -434,13 +471,16 @@ export function Shelf() {
                     ))}
                   </Select>
                 </div>
-                {shownF.length === 0 ? (
-                  <EmptyNote title={entries.length ? 'No match' : 'Nothing here yet'}>
-                    {entries.length
+                {shownF.length + tvEntries.length === 0 ? (
+                  <EmptyNote title={total ? 'No match' : 'Nothing here yet'}>
+                    {total
                       ? 'Nothing on this shelf matches that. Clear the search or the filters.'
-                      : 'Save films from any poster or film page and they land here.'}
+                      : 'Save films and series from any poster or page and they land here.'}
                   </EmptyNote>
                 ) : (
+                  <>
+                  {shownF.length > 0 && tvEntries.length > 0 && <h3 className="t-mono mb-4 text-dim">Films · {shownF.length}</h3>}
+                  {shownF.length > 0 && (
                   <ul className={GRID}>
                     {shownF.map(({ movie, extra }) => (
                       <li key={movie.id}>
@@ -465,6 +505,44 @@ export function Shelf() {
                       </li>
                     ))}
                   </ul>
+                  )}
+                  {tvEntries.length > 0 && (
+                    <>
+                      <h3 className={cn('t-mono mb-4 text-dim', shownF.length > 0 && 'mt-10')}>Series · {tvEntries.length}</h3>
+                      <ul className={GRID}>
+                        {tvEntries.map(({ show }) => (
+                          <li key={show.id}>
+                            <TvTile
+                              show={show}
+                              note={
+                                lib.tvRatings[show.id] && (
+                                  <span className="font-mono text-[10.5px] text-gold">
+                                    {'★'.repeat(lib.tvRatings[show.id].stars)}
+                                  </span>
+                                )
+                              }
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  tab === 'watchlist'
+                                    ? lib.toggleTvWatchlist(show)
+                                    : tab === 'seen'
+                                      ? lib.toggleTvSeen(show)
+                                      : lib.rateTv(show, 0)
+                                }
+                                className="t-mono mt-1.5 text-[10px] text-dim underline-offset-4 hover:text-danger hover:underline"
+                                aria-label={`Remove ${show.name}`}
+                              >
+                                Remove
+                              </button>
+                            </TvTile>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  </>
                 )}
               </>
             )}
@@ -563,7 +641,7 @@ function Stats() {
         {[
           [String(seen.length), 'Films seen'],
           [String(hours), `Hours watched${known < seen.length ? ` · known for ${known}/${seen.length}` : ''}`],
-          [(hours / 24).toFixed(1), 'Days of your life'],
+          [String(Object.keys(lib.tvSeen).length), 'Series watched'],
           [avg ? avg.toFixed(1) : '—', `Average of ${rated.length} rating${rated.length === 1 ? '' : 's'}`],
         ].map(([v, l]) => (
           <div key={l} className="bg-island p-6">

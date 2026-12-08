@@ -2,18 +2,18 @@
 
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Play } from 'lucide-react';
+import { Check, Eye, Play, Plus } from 'lucide-react';
 import { tvQuery } from '@/lib/queries';
 import { pickTrailer } from '@/lib/tmdb/videos';
 import { languageName } from '@/config/languages';
 import { useLibrary } from '@/store/library';
 import { Go } from '@/components/shell/nav';
-import { ErrorNote, Pic } from '@/components/ui/kit';
+import { ErrorNote, Pic, Stars } from '@/components/ui/kit';
 import { TvReel } from '@/components/ui/TvTile';
 import { BorderBeam } from '@/components/ui/border-beam';
 import { Cells, Chapters, PageSkeleton, Sec, SectionBar, useSections } from './parts';
 import { Score, Trailer, WhereToWatch } from './FilmCapsule';
-import { formatDate, yearOf } from '@/lib/utils';
+import { cn, formatDate, yearOf } from '@/lib/utils';
 
 type Chapter = 'story' | 'seasons' | 'cast' | 'watch' | 'more';
 
@@ -23,6 +23,12 @@ export function TvCapsule({ id, onName }: { id: number; onName: (label: string) 
   const s = q.data;
   const region = useLibrary((x) => x.region);
   const { scroller, section, jump } = useSections<Chapter>('story', Boolean(q.data), id);
+  const saved = useLibrary((x) => Boolean(x.tvWatchlist[id]));
+  const seen = useLibrary((x) => Boolean(x.tvSeen[id]));
+  const stars = useLibrary((x) => x.tvRatings[id]?.stars ?? 0);
+  const toggleWatchlist = useLibrary((x) => x.toggleTvWatchlist);
+  const toggleSeen = useLibrary((x) => x.toggleTvSeen);
+  const rate = useLibrary((x) => x.rateTv);
 
   const from = s ? yearOf(s.first_air_date) : null;
   useEffect(() => {
@@ -98,12 +104,40 @@ export function TvCapsule({ id, onName }: { id: number; onName: (label: string) 
             )}
           </div>
 
-          <figure className="relative mx-auto hidden w-full overflow-hidden rounded-3xl shadow-[0_40px_80px_-30px_rgba(0,0,0,0.95)] ring-1 ring-line lg:block">
-            <div className="relative aspect-[2/3]">
-              <Pic path={s.poster_path} kind="poster" alt={`Poster of ${s.name}`} sizes="280px" priority title={s.name} />
+          {/* Poster and your own actions */}
+          <aside className="navbar-panel min-w-0 rounded-3xl p-4 lg:p-3.5">
+            <figure className="relative mb-4 hidden overflow-hidden rounded-2xl ring-1 ring-line lg:block">
+              <div className="relative aspect-[2/3]">
+                <Pic path={s.poster_path} kind="poster" alt={`Poster of ${s.name}`} sizes="280px" priority title={s.name} />
+              </div>
+              <BorderBeam size={120} duration={9} colorFrom="#ffffff" colorTo="#6e6e74" borderWidth={1.5} />
+            </figure>
+            <div className="space-y-3 lg:px-1 lg:pb-1">
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={saved}
+                  onClick={() => toggleWatchlist(s)}
+                  className={cn(saved ? 'btn btn-on' : 'btn-solid', 'flex-1 whitespace-nowrap')}
+                >
+                  {saved ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Plus className="h-3.5 w-3.5" aria-hidden />}
+                  {saved ? 'On watchlist' : 'Watchlist'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={seen}
+                  onClick={() => toggleSeen(s)}
+                  className={cn('btn flex-1 whitespace-nowrap', seen && 'btn-on')}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden /> {seen ? 'Watched' : 'Watched?'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-3 border-t border-line pt-3 lg:justify-start">
+                <span className="t-mono shrink-0 text-dim">Your rating</span>
+                <Stars value={stars} onChange={(n) => rate(s, n === stars ? 0 : n)} label={`Your rating for ${s.name}`} />
+              </div>
             </div>
-            <BorderBeam size={120} duration={9} colorFrom="#ffffff" colorTo="#6e6e74" borderWidth={1.5} />
-          </figure>
+          </aside>
         </div>
       </header>
 

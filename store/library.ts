@@ -14,6 +14,25 @@ export interface CustomList {
   createdAt: number;
 }
 
+/**
+ * What we keep about a saved series. Series have their own maps because TMDB numbers films
+ * and series separately: a film and a series can share an id.
+ */
+export interface SeriesSnapshot {
+  id: number;
+  name: string;
+  poster_path: string | null;
+  backdrop_path?: string | null;
+  first_air_date: string;
+  vote_average: number;
+  vote_count: number;
+  genre_ids: number[];
+  original_language?: string;
+}
+
+/** Anything series-shaped: a list result or full details. */
+export type SeriesLike = Omit<SeriesSnapshot, 'genre_ids'> & { genre_ids?: number[]; genres?: { id: number }[] };
+
 /** An actor or director whose new films you want to hear about. */
 export interface Followed {
   id: number;
@@ -50,6 +69,10 @@ interface PersistedState {
   savedFilters: SavedFilter[];
   recentSearches: string[];
   following: Followed[];
+  series: Record<number, SeriesSnapshot>;
+  tvWatchlist: Record<number, { addedAt: number }>;
+  tvSeen: Record<number, { at: number }>;
+  tvRatings: Record<number, { stars: number; at: number }>;
 }
 
 interface Actions {
@@ -74,6 +97,10 @@ interface Actions {
   deleteFilter: (id: string) => void;
   addRecentSearch: (q: string) => void;
   clearRecentSearches: () => void;
+  /** Series: the same three actions as films. Each returns the new state. */
+  toggleTvWatchlist: (show: SeriesLike) => boolean;
+  toggleTvSeen: (show: SeriesLike) => boolean;
+  rateTv: (show: SeriesLike, stars: number) => void;
   /** Follows or unfollows a person. Returns true when they are now followed. */
   toggleFollow: (p: Omit<Followed, 'at'>) => boolean;
   exportData: () => ExportShape;
@@ -108,6 +135,21 @@ export function toSnapshot(m: CardMovie | MovieSnapshot): MovieSnapshot {
   };
 }
 
+/** Copies only the fields we persist about a series. */
+export function seriesSnapshot(t: SeriesLike): SeriesSnapshot {
+  return {
+    id: t.id,
+    name: t.name,
+    poster_path: t.poster_path ?? null,
+    backdrop_path: t.backdrop_path ?? null,
+    first_air_date: t.first_air_date ?? '',
+    vote_average: t.vote_average ?? 0,
+    vote_count: t.vote_count ?? 0,
+    genre_ids: t.genre_ids ?? t.genres?.map((g) => g.id) ?? [],
+    original_language: t.original_language,
+  };
+}
+
 const initial: PersistedState = {
   region: DEFAULT_REGION,
   movies: {},
@@ -120,6 +162,10 @@ const initial: PersistedState = {
   savedFilters: [],
   recentSearches: [],
   following: [],
+  series: {},
+  tvWatchlist: {},
+  tvSeen: {},
+  tvRatings: {},
 };
 
 const omit = <T extends Record<number, unknown>>(rec: T, id: number): T => {
@@ -295,6 +341,33 @@ export const useLibrary = create<LibraryState>()(
         },
         clearRecentSearches: () => set({ recentSearches: [] }),
 
+        toggleTvWatchlist: (show) => {
+          const has = Boolean(get().tvWatchlist[show.id]);
+          set((s) => ({
+            series: has ? s.series : { ...s.series, [show.id]: seriesSnapshot(show) },
+            tvWatchlist: has ? omit(s.tvWatchlist, show.id) : { ...s.tvWatchlist, [show.id]: { addedAt: Date.now() } },
+          }));
+          return !has;
+        },
+        toggleTvSeen: (show) => {
+          const has = Boolean(get().tvSeen[show.id]);
+          set((s) => ({
+            series: has ? s.series : { ...s.series, [show.id]: seriesSnapshot(show) },
+            tvSeen: has ? omit(s.tvSeen, show.id) : { ...s.tvSeen, [show.id]: { at: Date.now() } },
+            // Watching a series takes it off the watchlist.
+            tvWatchlist: has ? s.tvWatchlist : omit(s.tvWatchlist, show.id),
+          }));
+          return !has;
+        },
+        rateTv: (show, stars) =>
+          set((s) => ({
+            series: { ...s.series, [show.id]: seriesSnapshot(show) },
+            tvRatings: stars > 0 ? { ...s.tvRatings, [show.id]: { stars, at: Date.now() } } : omit(s.tvRatings, show.id),
+            // Rating it means you have watched it.
+            tvSeen: stars > 0 && !s.tvSeen[show.id] ? { ...s.tvSeen, [show.id]: { at: Date.now() } } : s.tvSeen,
+            tvWatchlist: stars > 0 ? omit(s.tvWatchlist, show.id) : s.tvWatchlist,
+          })),
+
         toggleFollow: (p) => {
           const has = get().following.some((f) => f.id === p.id);
           set((s) => ({
@@ -319,6 +392,10 @@ export const useLibrary = create<LibraryState>()(
             savedFilters: s.savedFilters,
             recentSearches: s.recentSearches,
             following: s.following,
+            series: s.series,
+            tvWatchlist: s.tvWatchlist,
+            tvSeen: s.tvSeen,
+            tvRatings: s.tvRatings,
           };
           return { app: 'cinesphere', version: 1, exportedAt: new Date().toISOString(), ...data };
         },
@@ -364,6 +441,16 @@ export const useLibrary = create<LibraryState>()(
                 (f) => f && typeof f.id === 'number' && !s.following.some((x) => x.id === f.id),
               ),
             ].slice(0, 40),
+            series: { ...s.series, ...(isObj(d.series) ? (d.series as PersistedState['series']) : {}) },
+            tvWatchlist: {
+              ...s.tvWatchlist,
+              ...(isObj(d.tvWatchlist) ? (d.tvWatchlist as PersistedState['tvWatchlist']) : {}),
+            },
+            tvSeen: { ...s.tvSeen, ...(isObj(d.tvSeen) ? (d.tvSeen as PersistedState['tvSeen']) : {}) },
+            tvRatings: {
+              ...s.tvRatings,
+              ...(isObj(d.tvRatings) ? (d.tvRatings as PersistedState['tvRatings']) : {}),
+            },
           }));
           return { ok: true };
         },
@@ -386,6 +473,10 @@ export const useLibrary = create<LibraryState>()(
         savedFilters: s.savedFilters,
         recentSearches: s.recentSearches,
         following: s.following,
+        series: s.series,
+        tvWatchlist: s.tvWatchlist,
+        tvSeen: s.tvSeen,
+        tvRatings: s.tvRatings,
       }),
     },
   ),
