@@ -3,17 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
-import { filmLiteQuery } from '@/lib/queries';
+import { filmLiteQuery, tvQuery } from '@/lib/queries';
 import { go, useRoomActive } from '@/components/shell/nav';
 import { motion } from 'motion/react';
-import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Share2, Star, ThumbsDown, Trash2, Upload, X } from 'lucide-react';
-import { useLibrary } from '@/store/library';
+import { BarChart3, Bookmark, Download, Eye, ListVideo, Pencil, Plus, Search, Share2, Star, FileUp, ThumbsDown, Trash2, Upload, X } from 'lucide-react';
+import { nextEpisode, progressTotals, useLibrary } from '@/store/library';
 import { GENRES, GENRE_NAMES } from '@/config/genres';
 import { featureQuery } from '@/lib/recommend/pipeline';
 import { formatRuntime } from '@/lib/recommend/time';
 import { EmptyNote, GRID, GridSkeleton, Room } from '@/components/ui/kit';
 import { PosterGrid, PosterTile } from '@/components/ui/Poster';
 import { TvTile } from '@/components/ui/TvTile';
+import { describeImport, runImport } from '@/lib/import-run';
+import type { TvDetails } from '@/types/tmdb';
 import { cn, mapLimit, yearOf } from '@/lib/utils';
 import type { CardMovie, MovieSnapshot } from '@/types/app';
 
@@ -119,6 +121,11 @@ export function Shelf() {
     [entries],
   );
 
+  const tvParam = sp?.get('tv') ?? '';
+  const sharedTv = useMemo(
+    () => Array.from(new Set(tvParam.split('.').map(Number).filter((n) => Number.isInteger(n) && n > 0))).slice(0, 60),
+    [tvParam],
+  );
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(lib.exportData(), null, 2)], {
       type: 'application/json',
@@ -129,6 +136,21 @@ export function Shelf() {
     a.download = `cinesphere-library-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+  const csvRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null);
+  /** Letterboxd / IMDb export files: each title is looked up, then added to what is here. */
+  const importCsv = async (files: File[]) => {
+    setImporting({ done: 0, total: 0 });
+    setMessage(null);
+    try {
+      const res = await runImport(files, (done, total) => setImporting({ done, total }));
+      setMessage(res.ok ? describeImport(res.summary) : res.error);
+    } catch {
+      setMessage('The import stopped. Check your connection and try again.');
+    } finally {
+      setImporting(null);
+    }
   };
   const importJson = async (file: File) => {
     try {
@@ -142,7 +164,11 @@ export function Shelf() {
   /** Copies a link to this shelf: just its name and film ids, nothing else about you. */
   const share = async (label: string) => {
     const ids = entries.map((e) => e.movie.id).slice(0, 120);
-    const url = `${window.location.origin}/library?list=${encodeURIComponent(label)}&ids=${ids.join('.')}`;
+    const tv = Object.keys(tvRec ?? {}).map(Number).filter((id) => lib.series[id]).slice(0, 60);
+    const url = `${window.location.origin}/library?list=${encodeURIComponent(label)}${ids.length ? `&ids=${ids.join('.')}` : ''}${tv.length ? `&tv=${tv.join('.')}` : ''}`;
+    const what = [ids.length && `${ids.length} film${ids.length === 1 ? '' : 's'}`, tv.length && `${tv.length} series`]
+      .filter(Boolean)
+      .join(' and ');
     try {
       // The phone share sheet where there is one; otherwise the clipboard.
       if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
@@ -150,7 +176,7 @@ export function Shelf() {
         return;
       }
       await navigator.clipboard.writeText(url);
-      setMessage(`Link copied. Anyone who opens it sees “${label}” (${ids.length} film${ids.length === 1 ? '' : 's'}).`);
+      setMessage(`Link copied. Anyone who opens it sees “${label}” (${what}).`);
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') setMessage('Could not copy the link. Your browser blocked it.');
     }
@@ -164,13 +190,26 @@ export function Shelf() {
     ...lib.lists.map((l) => ({
       value: `list:${l.id}` as TabKey,
       label: l.name,
-      count: l.movieIds.length,
+      count: l.movieIds.length + (l.tvIds?.length ?? 0),
     })),
     { value: 'stats', label: 'Stats' },
   ];
   // Series sit on the same three shelves as films: Watchlist, Watched and Rated.
+  const listTv = useMemo(() => {
+    const ids = tab.startsWith('list:') ? (lib.lists.find((l) => l.id === tab.slice(5))?.tvIds ?? []) : [];
+    // Kept in the order they were added; "recently added" shows the newest first.
+    return Object.fromEntries(ids.map((id, i) => [id, { at: i }])) as Record<number, { at: number }>;
+  }, [tab, lib.lists]);
   const tvRec: Record<number, { addedAt?: number; at?: number }> | null =
-    tab === 'watchlist' ? lib.tvWatchlist : tab === 'seen' ? lib.tvSeen : tab === 'rated' ? lib.tvRatings : null;
+    tab === 'watchlist'
+      ? lib.tvWatchlist
+      : tab === 'seen'
+        ? lib.tvSeen
+        : tab === 'rated'
+          ? lib.tvRatings
+          : tab.startsWith('list:')
+            ? listTv
+            : null;
   const tvTotal = tvRec ? Object.keys(tvRec).length : 0;
   const tvEntries = useMemo(() => {
     if (!tvRec) return [];
@@ -221,6 +260,29 @@ export function Shelf() {
           <button type="button" className="btn btn-sm" onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" aria-hidden /> Import
           </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={importing !== null}
+            title="Bring in your watched films, ratings and watchlist from a Letterboxd or IMDb export (.csv files)"
+            onClick={() => csvRef.current?.click()}
+          >
+            <FileUp className="h-3.5 w-3.5" aria-hidden />
+            {importing ? `Matching ${importing.done} of ${importing.total}…` : 'From Letterboxd / IMDb'}
+          </button>
+          <input
+            ref={csvRef}
+            type="file"
+            accept=".csv,text/csv"
+            multiple
+            className="sr-only"
+            aria-label="Import Letterboxd or IMDb CSV files"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              if (files.length) void importCsv(files);
+              e.target.value = '';
+            }}
+          />
           <input
             ref={fileRef}
             type="file"
@@ -306,13 +368,15 @@ export function Shelf() {
           </nav>
 
           <div className="min-w-0">
-          {sharedIds.length > 0 && (
+          {(sharedIds.length > 0 || sharedTv.length > 0) && (
             <SharedList
               name={sharedName}
               ids={sharedIds}
-              onSave={(films) => {
+              tvIds={sharedTv}
+              onSave={(films, shows) => {
                 const id = lib.createList(sharedName);
                 films.forEach((f) => lib.toggleInList(id, f));
+                shows.forEach((x) => lib.toggleTvInList(id, x));
                 go('/library', { replace: true });
                 pickTab(`list:${id}`);
                 setMessage(`Saved “${sharedName}” to your lists.`);
@@ -345,7 +409,7 @@ export function Shelf() {
             </div>
             {tab !== 'stats' && total > 0 && (
               <div className="flex w-full items-center gap-2 sm:w-auto">
-              {entries.length > 0 && <button
+              {<button
                 type="button"
                 className="btn shrink-0"
                 onClick={() => share(tabs.find((t) => t.value === tab)?.label ?? 'My list')}
@@ -514,13 +578,7 @@ export function Shelf() {
                           <li key={show.id}>
                             <TvTile
                               show={show}
-                              note={
-                                lib.tvRatings[show.id] && (
-                                  <span className="font-mono text-[10.5px] text-gold">
-                                    {'★'.repeat(lib.tvRatings[show.id].stars)}
-                                  </span>
-                                )
-                              }
+                              note={<SeriesNote id={show.id} />}
                             >
                               <button
                                 type="button"
@@ -529,7 +587,9 @@ export function Shelf() {
                                     ? lib.toggleTvWatchlist(show)
                                     : tab === 'seen'
                                       ? lib.toggleTvSeen(show)
-                                      : lib.rateTv(show, 0)
+                                      : tab === 'rated'
+                                        ? lib.rateTv(show, 0)
+                                        : lib.toggleTvInList(tab.slice(5), show)
                                 }
                                 className="t-mono mt-1.5 text-[10px] text-dim underline-offset-4 hover:text-danger hover:underline"
                                 aria-label={`Remove ${show.name}`}
@@ -732,17 +792,44 @@ function useEnrichSeen() {
 }
 
 /** A list someone sent you: its films, and a button to keep it. */
+/** Under a series in the Library: your stars, and the next episode if you have started it. */
+function SeriesNote({ id }: { id: number }) {
+  const stars = useLibrary((s) => s.tvRatings[id]?.stars ?? 0);
+  const progress = useLibrary((s) => s.tvProgress[id]);
+  const next = nextEpisode(progress);
+  const { done, total } = progressTotals(progress);
+  if (!stars && !progress) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[10.5px]">
+      {stars > 0 && <span className="text-gold">{'★'.repeat(stars)}</span>}
+      {progress &&
+        (next ? (
+          <span className="text-ink">
+            Next: S{next.season} E{next.episode}
+            <span className="text-dim"> · {done}/{total}</span>
+          </span>
+        ) : (
+          <span className="text-dim">All {total} watched</span>
+        ))}
+    </span>
+  );
+}
+
 function SharedList({
   name,
   ids,
+  tvIds,
   onSave,
   onDismiss,
 }: {
   name: string;
   ids: number[];
-  onSave: (films: CardMovie[]) => void;
+  tvIds: number[];
+  onSave: (films: CardMovie[], shows: TvDetails[]) => void;
   onDismiss: () => void;
 }) {
+  const tvResults = useQueries({ queries: tvIds.map((id) => tvQuery(id)) });
+  const shows = tvResults.map((r) => r.data).filter((d): d is TvDetails => Boolean(d));
   const results = useQueries({ queries: ids.map((id) => filmLiteQuery(id)) });
   const films: CardMovie[] = results
     .map((r) => r.data)
@@ -758,7 +845,7 @@ function SharedList({
       original_language: d.original_language,
       genre_ids: d.genres.map((g) => g.id),
     }));
-  const loading = results.some((r) => r.isLoading);
+  const loading = results.some((r) => r.isLoading) || tvResults.some((r) => r.isLoading);
 
   return (
     <section aria-label="Shared list" className="mb-10 rounded-3xl border border-ink/25 bg-island p-5 sm:p-6">
@@ -770,11 +857,15 @@ function SharedList({
           </p>
           <h2 className="t-display mt-2 truncate text-[clamp(1.6rem,3vw,2.4rem)] tracking-[-0.03em]">{name}</h2>
           <p className="mt-1 text-[14.5px] text-dim">
-            {loading ? 'Loading…' : `${films.length} film${films.length === 1 ? '' : 's'}`}
+            {loading
+              ? 'Loading…'
+              : [films.length && `${films.length} film${films.length === 1 ? '' : 's'}`, shows.length && `${shows.length} series`]
+                  .filter(Boolean)
+                  .join(' · ') || 'Nothing in this list could be found.'}
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn-solid" disabled={!films.length || loading} onClick={() => onSave(films)}>
+          <button type="button" className="btn-solid" disabled={(!films.length && !shows.length) || loading} onClick={() => onSave(films, shows)}>
             <Plus className="h-4 w-4" aria-hidden /> Save to my lists
           </button>
           <button type="button" className="btn" onClick={onDismiss}>
@@ -782,7 +873,24 @@ function SharedList({
           </button>
         </div>
       </div>
-      <div className="mt-6">{loading && !films.length ? <GridSkeleton count={6} /> : <PosterGrid movies={films} />}</div>
+      <div className="mt-6">
+        {loading && !films.length && !shows.length ? (
+          <GridSkeleton count={6} />
+        ) : (
+          <>
+            {films.length > 0 && <PosterGrid movies={films} />}
+            {shows.length > 0 && (
+              <ul className={cn(GRID, films.length > 0 && 'mt-8')}>
+                {shows.map((x) => (
+                  <li key={x.id}>
+                    <TvTile show={x} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

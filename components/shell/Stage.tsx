@@ -17,6 +17,7 @@ import { ToolsIndex } from './ToolsIndex';
 import { KeysHelp } from './KeysHelp';
 import { Intro } from './Intro';
 import { Tour } from './Tour';
+import { AccountSync } from './Account';
 
 const loading = () => (
   <div className="absolute inset-0 grid place-items-center">
@@ -142,7 +143,8 @@ export function Stage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
+      // A browser filling in a saved email or password sends a key event with no key.
+      if (e.defaultPrevented || typeof e.key !== 'string') return;
       const typing = isTyping(e.target);
       // '?' (Shift + /) lists the keys; check it before '/' opens search.
       if ((e.key === '?' || (e.key === '/' && e.shiftKey)) && !typing) {
@@ -240,6 +242,7 @@ export function Stage() {
       <KeysHelp open={help} onClose={() => setHelp(false)} />
       <Intro />
       <Tour />
+      <AccountSync />
     </div>
   );
 }

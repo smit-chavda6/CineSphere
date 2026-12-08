@@ -16,6 +16,7 @@ import { Go } from '@/components/shell/nav';
 import { ErrorNote, Pic, Room } from '@/components/ui/kit';
 import { cn, yearOf } from '@/lib/utils';
 import type { MovieSummary } from '@/types/tmdb';
+import { KindSwitch, SurpriseSeries, type Kind } from './series-tools';
 
 const PATH = '/recommend/surprise';
 
@@ -37,6 +38,9 @@ export function Dice() {
 
   // Each roll is its own query (keyed by a counter), so it survives React's development double-mount.
   const [rollId, setRollId] = useState(0);
+  // Series are offered when no Discover filters are in play (those are about films).
+  const [picked, setKind] = useState<Kind>('film');
+  const kind: Kind = spString ? 'film' : picked;
   const focus = useUi((s) => s.focus);
 
   const params = useMemo(() => {
@@ -53,6 +57,7 @@ export function Dice() {
   }, [spString, region, focus, rollId]);
   const roll = useQuery({
     queryKey: ['surprise', params, rollId],
+    enabled: kind === 'film',
     staleTime: Infinity,
     gcTime: 60_000,
     retry: 1,
@@ -90,10 +95,10 @@ export function Dice() {
       lede={
         spString
           ? 'One random film from the filters you set in Discover.'
-          : 'One random, well-liked film. Never the same one twice in a session.'
+          : `One random, well-liked ${kind === 'tv' ? 'series' : 'film'}. Never the same one twice in a session.`
       }
       actions={
-        <>
+        kind === 'film' && <>
           <button type="button" className="btn-solid" onClick={rollAgain} disabled={busy}>
             <Dice5 className={cn('h-4 w-4', busy && 'animate-spin')} aria-hidden />{' '}
             {m ? 'Roll again' : 'Roll'}
@@ -105,14 +110,16 @@ export function Dice() {
         </>
       }
     >
-      {roll.isError && <ErrorNote error={roll.error} onRetry={rollAgain} />}
-      {roll.isSuccess && !m && (
+      {!spString && <KindSwitch value={kind} onChange={setKind} className="mb-6" />}
+      {kind === 'tv' && <SurpriseSeries />}
+      {kind === 'film' && roll.isError && <ErrorNote error={roll.error} onRetry={rollAgain} />}
+      {kind === 'film' && roll.isSuccess && !m && (
         <ErrorNote message="You’ve seen every surprise these filters hold this session. Loosen the filters for more." />
       )}
 
       <div aria-live="polite">
         <AnimatePresence mode="wait">
-          {m && (
+          {kind === 'film' && m && (
             <motion.article
               key={m.id}
               data-theme="night"
@@ -182,7 +189,7 @@ export function Dice() {
             </motion.article>
           )}
         </AnimatePresence>
-        {busy && !m && <div className="skeleton h-[min(58vh,560px)]" />}
+        {kind === 'film' && busy && !m && <div className="skeleton h-[min(58vh,560px)]" />}
       </div>
     </Room>
   );

@@ -25,6 +25,8 @@ const ALLOWED: RegExp[] = [
   /^tv\/(popular|top_rated|on_the_air|airing_today)$/,
   /^trending\/tv\/(day|week)$/,
   /^search\/tv$/,
+  // Looking a title up by its IMDb id (the Letterboxd / IMDb import)
+  /^find\/tt\d+$/,
 ];
 
 const LONG_CACHE: RegExp[] = [

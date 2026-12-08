@@ -382,6 +382,27 @@
     animation: peek-in 0.32s var(--ease-expo) both;
   }
 
+  /* ---------- TV slider ---------- */
+  /* The current slide's bar fills over the time the slide stays up. */
+  .lead-fill {
+    width: 100%;
+    transform-origin: left;
+    animation: lead-fill linear both;
+  }
+  @keyframes lead-fill {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lead-fill {
+      animation: none;
+    }
+  }
+
   /* ---------- Guided tour ---------- */
   /* One lit rectangle; its enormous shadow is the darkness over everything else. */
   .tour-light {

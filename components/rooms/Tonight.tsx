@@ -20,6 +20,8 @@ import { ToolDemo } from '@/components/shell/tool-demos';
 import { Spotlight } from '@/components/ui/spotlight';
 import { STATION_ICON } from '@/components/shell/icons';
 import { ErrorNote, Pic, ReelSkeleton, Seg } from '@/components/ui/kit';
+import { TvReel } from '@/components/ui/TvTile';
+import { useTvChannel } from '@/lib/tv-channels';
 import { PosterReel, Reel } from '@/components/ui/Poster';
 import { Marquee } from '@/components/ui/marquee';
 import { MOOD_ICON, MoodStack, moodVars } from '@/components/ui/mood';
@@ -769,6 +771,24 @@ function ChannelReel({ id, label, title, aside, href, rank }: { id: ChannelId; l
   );
 }
 
+/** Series on the home screen: this week's, blended by region like every film row. */
+function SeriesReel() {
+  const { list, isLoading, region, local } = useTvChannel('trending');
+  if (!isLoading && !list.length) return null;
+  return (
+    <Rise>
+      <Head
+        label="Series"
+        title="Series to start"
+        aside={local ? `${regionName(region)} first, then the world` : 'trending this week'}
+        href="/tv"
+        link="All TV shows"
+      />
+      {isLoading ? <ReelSkeleton w="w-[168px]" /> : <TvReel shows={list.slice(0, 20)} />}
+    </Rise>
+  );
+}
+
 function GenreReel({ genre }: { genre: number }) {
   const q = useQuery(discoverQuery({ with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 300 }));
   const films = (q.data?.results ?? []).filter((m) => m.poster_path);
@@ -974,6 +994,9 @@ export function Tonight() {
         <NowShowing />
         <InCinemas />
         {/* Everything below the first two sections mounts as it comes near the screen. */}
+        <Later>
+          <SeriesReel />
+        </Later>
         <Later>
           <ComingSoon />
         </Later>

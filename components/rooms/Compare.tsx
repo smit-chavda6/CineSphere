@@ -14,6 +14,7 @@ import { EmptyNote, ErrorNote, Pic, Room } from '@/components/ui/kit';
 import { MoviePicker, type PickedMovie } from '@/components/ui/Poster';
 import { cn, formatDate, formatMoney, formatVotes, yearOf } from '@/lib/utils';
 import type { MovieDetails, WatchProvider } from '@/types/tmdb';
+import { KindSwitch, CompareSeries, type Kind } from './series-tools';
 
 const PATH = '/recommend/compare';
 
@@ -23,9 +24,20 @@ export function Compare() {
   const sp = useSearchParams();
   const region = useLibrary((s) => s.region);
   const [picks, setPicks] = useState<PickedMovie[]>([]);
+  const [kind, setKind] = useState<Kind>('film');
+  const tvLink = Boolean(sp?.get('tv'));
+  // A link such as /recommend/compare?tv=1&a=1396&b=60059 opens on the series side.
+  useEffect(() => {
+    if (active && tvLink) setKind('tv');
+  }, [active, tvLink]);
+  const pickKind = (k: Kind) => {
+    // Leave the other side's pair out of the address before switching.
+    go(k === 'tv' ? `${PATH}?tv=1` : PATH, { replace: true });
+    setKind(k);
+  };
 
   // Arriving with /recommend/compare?a=27205&b=157336 (a film page links here with `a`).
-  const ids = active ? [sp?.get('a'), sp?.get('b')].map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
+  const ids = active && !tvLink ? [sp?.get('a'), sp?.get('b')].map(Number).filter((n) => Number.isInteger(n) && n > 0) : [];
   const seedA = useQuery({ ...filmLiteQuery(ids[0] ?? 0), enabled: Boolean(ids[0]) });
   const seedB = useQuery({ ...filmLiteQuery(ids[1] ?? 0), enabled: Boolean(ids[1]) });
   const seeded = useRef('');
@@ -41,7 +53,7 @@ export function Compare() {
 
   // The pair lives in the address, so a comparison can be shared.
   useEffect(() => {
-    if (!active) return;
+    if (!active || kind === 'tv' || new URLSearchParams(window.location.search).has('tv')) return;
     // The address names a pair that has not loaded yet: do not wipe it with an empty one.
     const asked = ids.join('.');
     if (asked && seeded.current !== asked && picks.length === 0) return;
@@ -49,29 +61,31 @@ export function Compare() {
     seeded.current = picks.map((p) => p.id).join('.');
     go(`${PATH}${qs ? `?${qs}` : ''}`, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, picks]);
+  }, [active, picks, kind]);
 
   const a = useQuery({ ...filmQuery(picks[0]?.id ?? 0), enabled: Boolean(picks[0]) });
   const b = useQuery({ ...filmQuery(picks[1]?.id ?? 0), enabled: Boolean(picks[1]) });
 
   return (
     <Room
-      mark="Compare · two films, side by side"
+      mark="Compare · two titles, side by side"
       title="Which one tonight?"
-      lede="Pick two films. See their ratings, length, people and where to watch them next to each other."
+      lede="Pick two films or two series. See their ratings, length, people and where to watch them next to each other."
       actions={
-        picks.length === 2 && (
+        kind === 'film' && picks.length === 2 && (
           <button type="button" className="btn" onClick={() => setPicks([picks[1], picks[0]])}>
             <ArrowLeftRight className="h-4 w-4" aria-hidden /> Swap sides
           </button>
         )
       }
     >
-      <div className="max-w-3xl">
+      <KindSwitch value={kind} onChange={pickKind} className="mb-6" />
+      {kind === 'tv' && <CompareSeries />}
+      <div className={cn('max-w-3xl', kind === 'tv' && 'hidden')}>
         <MoviePicker value={picks} onChange={setPicks} max={2} min={2} label="Add a film to compare…" />
       </div>
 
-      <div className="mt-12" aria-live="polite">
+      <div className={cn('mt-12', kind === 'tv' && 'hidden')} aria-live="polite">
         {picks.length < 2 ? (
           <EmptyNote title={picks.length ? 'One more film' : 'Pick two films'}>
             Search above, or drag two posters in. You can also start from any film page with its Compare button.

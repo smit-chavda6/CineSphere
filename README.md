@@ -143,3 +143,31 @@ How each tool uses the engine:
 Made by Smit Chavda.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data is provided by JustWatch.
+
+## Accounts and sync (optional)
+
+Without any setup the site has no sign-in and keeps everything in the browser. To let people
+sign in and keep their library on every device:
+
+1. Create a [Supabase](https://supabase.com) project.
+2. Run `supabase/schema.sql` once in its SQL editor. It creates one table, `libraries`, with a
+   rule that a signed-in person can only read and write their own row.
+3. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (see `.env.example`), locally
+   and in the host's environment variables.
+4. In Supabase, under Authentication → URL Configuration, add the site's address.
+
+Sign-in is by an emailed link. The account panel is in Settings.
+
+## Importing from Letterboxd or IMDb
+
+In the Library, "From Letterboxd / IMDb" takes the `.csv` files those sites export
+(Letterboxd: `watched.csv`, `ratings.csv`, `watchlist.csv` from the export zip; IMDb: the
+ratings or watchlist export). Several files can be chosen at once. Each title is looked up on
+TMDB and added to the library; nothing already saved is overwritten.
+
+## Series
+
+Series can be saved, marked watched and rated like films, added to your own lists and shared
+in a list link. On a series page each season has a "Mark season watched" button and a
+numbered button per episode; once you start, the page and the Library show the next episode.
+Moods, Surprise Me, For You and Compare each have a Films / Series switch.

@@ -11,7 +11,40 @@ export interface CustomList {
   id: string;
   name: string;
   movieIds: number[];
+  /** Series in the list. Missing on lists made before series could be added. */
+  tvIds?: number[];
   createdAt: number;
+}
+
+/**
+ * How far you are into a series. `counts` is how many episodes each season has (so the next
+ * episode can be worked out without asking TMDB); `watched` is the episode numbers you ticked.
+ */
+export interface SeriesProgress {
+  counts: Record<number, number>;
+  watched: Record<number, number[]>;
+  at: number;
+}
+
+/** The first episode not ticked yet, in season order. Null when everything is watched. */
+export function nextEpisode(p?: SeriesProgress): { season: number; episode: number } | null {
+  if (!p) return null;
+  for (const season of Object.keys(p.counts).map(Number).sort((a, b) => a - b)) {
+    const done = new Set(p.watched[season] ?? []);
+    for (let e = 1; e <= p.counts[season]; e++) if (!done.has(e)) return { season, episode: e };
+  }
+  return null;
+}
+
+/** Episodes watched and episodes in all. */
+export function progressTotals(p?: SeriesProgress): { done: number; total: number } {
+  if (!p) return { done: 0, total: 0 };
+  const total = Object.values(p.counts).reduce((a, b) => a + b, 0);
+  const done = Object.entries(p.watched).reduce(
+    (a, [season, eps]) => a + eps.filter((e) => e >= 1 && e <= (p.counts[Number(season)] ?? 0)).length,
+    0,
+  );
+  return { done, total };
 }
 
 /**
@@ -73,6 +106,7 @@ interface PersistedState {
   tvWatchlist: Record<number, { addedAt: number }>;
   tvSeen: Record<number, { at: number }>;
   tvRatings: Record<number, { stars: number; at: number }>;
+  tvProgress: Record<number, SeriesProgress>;
 }
 
 interface Actions {
@@ -101,10 +135,18 @@ interface Actions {
   toggleTvWatchlist: (show: SeriesLike) => boolean;
   toggleTvSeen: (show: SeriesLike) => boolean;
   rateTv: (show: SeriesLike, stars: number) => void;
+  toggleTvInList: (listId: string, show: SeriesLike) => void;
+  /**
+   * Ticks or unticks episodes of one season. `counts` is the series' episodes per season.
+   * Finishing the last episode marks the series watched.
+   */
+  setEpisodes: (show: SeriesLike, counts: Record<number, number>, season: number, episodes: number[], on: boolean) => void;
   /** Follows or unfollows a person. Returns true when they are now followed. */
   toggleFollow: (p: Omit<Followed, 'at'>) => boolean;
   exportData: () => ExportShape;
   importData: (raw: unknown) => { ok: true } | { ok: false; error: string };
+  /** Like importData, but what is saved here is replaced, not merged. Used by account sync. */
+  replaceData: (raw: unknown) => { ok: true } | { ok: false; error: string };
 }
 
 export interface ExportShape extends PersistedState {
@@ -166,6 +208,7 @@ const initial: PersistedState = {
   tvWatchlist: {},
   tvSeen: {},
   tvRatings: {},
+  tvProgress: {},
 };
 
 const omit = <T extends Record<number, unknown>>(rec: T, id: number): T => {
@@ -368,6 +411,37 @@ export const useLibrary = create<LibraryState>()(
             tvWatchlist: stars > 0 ? omit(s.tvWatchlist, show.id) : s.tvWatchlist,
           })),
 
+        toggleTvInList: (listId, show) =>
+          set((s) => ({
+            series: { ...s.series, [show.id]: s.series[show.id] ?? seriesSnapshot(show) },
+            lists: s.lists.map((l) => {
+              if (l.id !== listId) return l;
+              const ids = l.tvIds ?? [];
+              return { ...l, tvIds: ids.includes(show.id) ? ids.filter((x) => x !== show.id) : [...ids, show.id] };
+            }),
+          })),
+
+        setEpisodes: (show, counts, season, episodes, on) =>
+          set((s) => {
+            const prev = s.tvProgress[show.id];
+            const had = new Set(prev?.watched[season] ?? []);
+            episodes.forEach((e) => (on ? had.add(e) : had.delete(e)));
+            const next: SeriesProgress = {
+              counts,
+              watched: { ...prev?.watched, [season]: Array.from(had).sort((a, b) => a - b) },
+              at: Date.now(),
+            };
+            const { done, total } = progressTotals(next);
+            const finished = total > 0 && done >= total;
+            return {
+              series: { ...s.series, [show.id]: s.series[show.id] ?? seriesSnapshot(show) },
+              tvProgress: done === 0 ? omit(s.tvProgress, show.id) : { ...s.tvProgress, [show.id]: next },
+              // The last episode: the series is watched, and comes off the watchlist.
+              tvSeen: finished && !s.tvSeen[show.id] ? { ...s.tvSeen, [show.id]: { at: Date.now() } } : s.tvSeen,
+              tvWatchlist: finished ? omit(s.tvWatchlist, show.id) : s.tvWatchlist,
+            };
+          }),
+
         toggleFollow: (p) => {
           const has = get().following.some((f) => f.id === p.id);
           set((s) => ({
@@ -396,6 +470,7 @@ export const useLibrary = create<LibraryState>()(
             tvWatchlist: s.tvWatchlist,
             tvSeen: s.tvSeen,
             tvRatings: s.tvRatings,
+            tvProgress: s.tvProgress,
           };
           return { app: 'cinesphere', version: 1, exportedAt: new Date().toISOString(), ...data };
         },
@@ -451,7 +526,41 @@ export const useLibrary = create<LibraryState>()(
               ...s.tvRatings,
               ...(isObj(d.tvRatings) ? (d.tvRatings as PersistedState['tvRatings']) : {}),
             },
+            tvProgress: {
+              ...s.tvProgress,
+              ...(isObj(d.tvProgress) ? (d.tvProgress as PersistedState['tvProgress']) : {}),
+            },
           }));
+          return { ok: true };
+        },
+
+        replaceData: (raw) => {
+          const d = raw as Partial<ExportShape> | null;
+          const isObj = (v: unknown): v is Record<string, unknown> =>
+            !!v && typeof v === 'object' && !Array.isArray(v);
+          if (!d || d.app !== 'cinesphere' || !isObj(d.movies) || !isObj(d.watchlist) || !isObj(d.seen))
+            return { ok: false, error: 'The saved library could not be read.' };
+          const rec = <K extends keyof PersistedState>(k: K): PersistedState[K] =>
+            (isObj(d[k]) ? d[k] : {}) as PersistedState[K];
+          const arr = <K extends keyof PersistedState>(k: K): PersistedState[K] =>
+            (Array.isArray(d[k]) ? d[k] : []) as PersistedState[K];
+          // Region and recent searches belong to this device, so they are left alone.
+          set({
+            movies: rec('movies'),
+            watchlist: rec('watchlist'),
+            seen: rec('seen'),
+            ratings: rec('ratings'),
+            notInterested: rec('notInterested'),
+            lists: arr('lists'),
+            swipes: arr('swipes'),
+            savedFilters: arr('savedFilters'),
+            following: arr('following'),
+            series: rec('series'),
+            tvWatchlist: rec('tvWatchlist'),
+            tvSeen: rec('tvSeen'),
+            tvRatings: rec('tvRatings'),
+            tvProgress: rec('tvProgress'),
+          });
           return { ok: true };
         },
       };
@@ -477,6 +586,7 @@ export const useLibrary = create<LibraryState>()(
         tvWatchlist: s.tvWatchlist,
         tvSeen: s.tvSeen,
         tvRatings: s.tvRatings,
+        tvProgress: s.tvProgress,
       }),
     },
   ),

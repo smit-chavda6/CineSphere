@@ -94,7 +94,7 @@ export function Pocket() {
         )}
       >
         <Backpack className="h-4 w-4" aria-hidden />
-        <span className="hidden sm:inline">{dragging ? 'Drop to carry' : 'Pocket'}</span>
+        <span className="hidden sm:inline md:hidden xl:inline group-data-[tight=true]/bar:!hidden">{dragging ? 'Drop to carry' : 'Pocket'}</span>
         {pocket.length > 0 && (
           <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[10px] text-on-accent">
             {pocket.length}

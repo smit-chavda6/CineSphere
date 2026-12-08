@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { useFocus } from '@/lib/hooks';
 import { blend, localize, pinned, type Focus } from '@/lib/focus';
 import type { Keyword, MovieSummary, Paginated } from '@/types/tmdb';
+import { KindSwitch, MoodSeries, type Kind } from './series-tools';
 
 /** Resolves keyword names to TMDB ids (exact match preferred). */
 async function resolveKeywords(names: string[]): Promise<number[]> {
@@ -69,6 +70,7 @@ export function Moods() {
   const [moodId, setMoodId] = useState<string | null>(null);
   const [time, setTime] = useState('');
   const [lang, setLang] = useState('');
+  const [kind, setKind] = useState<Kind>('film');
   const lib = useLibrary();
   const mood = MOODS.find((m) => m.id === moodId) ?? null;
   const minutes = parseDuration(time);
@@ -103,7 +105,7 @@ export function Moods() {
 
   const results = useQuery({
     queryKey: ['mood-results', base, keywords.data, focus, region],
-    enabled: ready,
+    enabled: ready && kind === 'film',
     queryFn: async () => {
       const kw = keywords.data ?? [];
       const gather = async (p: Record<string, string | number>) => {
@@ -172,8 +174,12 @@ export function Moods() {
         })}
       </ul>
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:max-w-2xl">
-        <label className="block">
+      <div className="mt-8">
+        <p className="t-mono mb-2 text-dim">Show me</p>
+        <KindSwitch value={kind} onChange={setKind} />
+      </div>
+      <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:max-w-2xl">
+        <label className={cn('block', kind === 'tv' && 'hidden')}>
           <span className="t-mono text-dim">Time you have (optional)</span>
           <input
             className="field"
@@ -194,7 +200,7 @@ export function Moods() {
       <div className="mt-10" aria-live="polite">
         {!mood ? (
           <EmptyNote title="Choose a mood">
-            Twelve feelings above. Pick one and the films arrive here.
+            Twelve feelings above. Pick one and the {kind === 'tv' ? 'series' : 'films'} arrive here.
           </EmptyNote>
         ) : (
           <>
@@ -208,7 +214,8 @@ export function Moods() {
               <div className="min-w-0 flex-1">
                 <h2 className="t-display mood-text pb-1 text-3xl sm:text-5xl">{mood.label}</h2>
                 <p className="mt-1 text-sm text-ink/80">
-                  {movies.length > 0 ? `${movies.length} picks · ` : ''}
+                  {kind === 'film' && movies.length > 0 ? `${movies.length} picks · ` : ''}
+                  {kind === 'tv' ? 'Series · ' : ''}
                   {mood.blurb}
                 </p>
               </div>
@@ -227,7 +234,9 @@ export function Moods() {
                 Change mood
               </button>
             </div>
-            {results.isLoading || !ready ? (
+            {kind === 'tv' ? (
+              !ready ? <GridSkeleton /> : <MoodSeries mood={mood} keywords={keywords.data ?? []} lang={lang} />
+            ) : results.isLoading || !ready ? (
               <GridSkeleton />
             ) : results.isError ? (
               <ErrorNote error={results.error} onRetry={() => results.refetch()} />

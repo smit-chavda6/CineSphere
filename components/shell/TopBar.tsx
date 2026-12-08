@@ -7,6 +7,7 @@ import { useUi } from '@/store/ui';
 import { Go } from './nav';
 import { Pocket } from './Pocket';
 import { Settings } from './Settings';
+import { AccountButton } from './Account';
 import { STATION_ICON } from './icons';
 import { STATIONS, type StationId } from './stations';
 import { cn } from '@/lib/utils';
@@ -101,9 +102,10 @@ export function TopBar({
       <div
         ref={bar}
         onPointerMove={light}
+        data-tight={tight}
         className={cn(
           'navbar group/bar pointer-events-auto relative mx-auto flex items-center gap-1.5 rounded-full px-2 transition-[max-width,height,box-shadow] duration-500 ease-expo sm:gap-2',
-          tight ? 'h-12 max-w-[980px] shadow-[0_18px_50px_-20px_rgba(0,0,0,0.95)]' : 'h-14 max-w-[1240px]',
+          tight ? 'h-12 max-w-[1040px] shadow-[0_18px_50px_-20px_rgba(0,0,0,0.95)]' : 'h-14 max-w-[1240px]',
         )}
       >
         {/* light that follows the pointer */}
@@ -119,7 +121,7 @@ export function TopBar({
             <span className="h-3.5 w-3.5 rounded-full border-[1.5px] border-current" />
             <span className="absolute right-[7px] top-[7px] h-1.5 w-1.5 rounded-full bg-current" />
           </span>
-          <span className="t-display hidden text-[17px] tracking-tight sm:inline">
+          <span className="t-display hidden text-[17px] tracking-tight sm:inline md:hidden lg:inline">
             Cine<span className="text-dim transition-colors duration-300 group-hover/logo:text-ink">Sphere</span>
           </span>
         </Go>
@@ -194,17 +196,17 @@ export function TopBar({
           aria-label="Search films, people and franchises (press / or Ctrl+K)"
           data-tour="search"
           className={cn(
-            'group/search relative ml-auto flex h-10 min-w-0 items-center gap-2.5 rounded-full border border-line bg-ink/[0.03] px-3 text-[13.5px] text-dim transition-[width,background-color,color,border-color] duration-500 ease-expo hover:border-ink/25 hover:bg-ink/[0.07] hover:text-ink',
+            'group/search relative ml-auto flex h-10 shrink-0 items-center gap-2.5 rounded-full border border-line bg-ink/[0.03] px-3 text-[13.5px] text-dim transition-[width,background-color,color,border-color] duration-500 ease-expo hover:border-ink/25 hover:bg-ink/[0.07] hover:text-ink',
             // With five destinations in the bar, the search field only spells itself out on wide screens.
-            tight ? 'w-10 justify-center xl:w-44 xl:justify-start' : 'w-10 justify-center lg:w-44 lg:justify-start xl:w-60 xl:hover:w-72',
+            tight ? 'w-10 justify-center' : 'w-10 justify-center xl:w-40 xl:justify-start 2xl:w-56',
           )}
         >
           <Search className="h-4 w-4 shrink-0 transition-transform duration-300 group-hover/search:scale-110" aria-hidden />
-          <span className={cn('hidden truncate', tight ? 'xl:inline' : 'lg:inline')}>Search</span>
+          <span className={cn('hidden truncate', !tight && 'xl:inline')}>Search</span>
           <kbd
             className={cn(
               'ml-auto hidden rounded-md border border-line px-1.5 font-mono text-[10px]',
-              tight ? 'xl:inline' : 'lg:inline',
+              !tight && 'xl:inline',
             )}
           >
             /
@@ -214,13 +216,14 @@ export function TopBar({
         <button
           type="button"
           onClick={onHelp}
-          className="hidden h-10 w-10 shrink-0 place-items-center rounded-full text-dim transition hover:bg-ink/[0.08] hover:text-ink lg:grid"
+          className="hidden h-10 w-10 shrink-0 place-items-center rounded-full text-dim transition hover:bg-ink/[0.08] hover:text-ink 2xl:grid group-data-[tight=true]/bar:!hidden"
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts (?)"
         >
           <Keyboard className="h-4 w-4" aria-hidden />
         </button>
         <Settings />
+        <AccountButton />
 
         {/* Every tool, one panel */}
         <AnimatePresence>

@@ -13,12 +13,14 @@ import { Go } from '@/components/shell/nav';
 import { EmptyNote, ErrorNote, GridSkeleton, Pic, Room } from '@/components/ui/kit';
 import { ScoredGrid, featureToCard } from '@/components/ui/Poster';
 import type { MovieDetails } from '@/types/tmdb';
+import { KindSwitch, ForYouSeries, type Kind } from './series-tools';
 
 export function ForYou() {
   const qc = useQueryClient();
   const lib = useLibrary();
   const { region, focus } = useFocus();
   const [round, setRound] = useState(0);
+  const [kind, setKind] = useState<Kind>('film');
   const shown = useRef(new Set<number>());
 
   const signals = useMemo(
@@ -50,7 +52,7 @@ export function ForYou() {
 
   const q = useQuery({
     queryKey: ['for-you', signature, round, region, focus],
-    enabled: lib.hydrated && positives.length > 0,
+    enabled: lib.hydrated && positives.length > 0 && kind === 'film',
     staleTime: Infinity,
     queryFn: async () => {
       const seedDetails = (
@@ -86,12 +88,14 @@ export function ForYou() {
       mark="For You · built from your taste"
       title="Your feed"
       lede={
-        positives.length
+        kind === 'tv'
+          ? 'Series picked from the ones you saved, watched and rated. 4–5★ count the most.'
+          : positives.length
           ? `Read from ${positives.length} films you like${negatives.length ? ` and ${negatives.length} you didn’t` : ''}. 4–5★ pull it closer; 1–2★ push it away.`
           : 'Watchlist, seen list, star ratings and swipes all teach it.'
       }
       actions={
-        positives.length > 0 && (
+        kind === 'film' && positives.length > 0 && (
           <button
             type="button"
             className="btn"
@@ -107,8 +111,10 @@ export function ForYou() {
         )
       }
     >
+      <KindSwitch value={kind} onChange={setKind} className="mb-8" />
+      {kind === 'tv' && <ForYouSeries />}
       {/* What the feed is reading: the numbers, and the films themselves. */}
-      {lib.hydrated && positives.length > 0 && (
+      {kind === 'film' && lib.hydrated && positives.length > 0 && (
         <section
           aria-label="Your taste signals"
           className="mb-10 grid gap-px overflow-hidden rounded-3xl border border-line bg-line lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]"
@@ -146,7 +152,7 @@ export function ForYou() {
         </section>
       )}
 
-      {!lib.hydrated ? (
+      {kind === 'tv' ? null : !lib.hydrated ? (
         <GridSkeleton />
       ) : !positives.length ? (
         <EmptyNote title="Teach it your taste">

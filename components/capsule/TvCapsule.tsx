@@ -13,6 +13,7 @@ import { TvReel } from '@/components/ui/TvTile';
 import { BorderBeam } from '@/components/ui/border-beam';
 import { Cells, Chapters, PageSkeleton, Sec, SectionBar, useSections } from './parts';
 import { Score, Trailer, WhereToWatch } from './FilmCapsule';
+import { NextUp, SeasonCard, SeriesLists, seasonCounts } from './tv-parts';
 import { cn, formatDate, yearOf } from '@/lib/utils';
 
 type Chapter = 'story' | 'seasons' | 'cast' | 'watch' | 'more';
@@ -49,6 +50,7 @@ export function TvCapsule({ id, onName }: { id: number; onName: (label: string) 
   const trailer = pickTrailer(s.videos?.results ?? []);
   const cast = (s.credits?.cast ?? []).slice(0, 24);
   const seasons = s.seasons.filter((x) => x.season_number > 0 && x.episode_count > 0);
+  const counts = seasonCounts(seasons);
   const recs = (s.recommendations?.results ?? []).filter((x) => x.poster_path);
   const runtime = s.episode_run_time?.[0];
 
@@ -136,6 +138,8 @@ export function TvCapsule({ id, onName }: { id: number; onName: (label: string) 
                 <span className="t-mono shrink-0 text-dim">Your rating</span>
                 <Stars value={stars} onChange={(n) => rate(s, n === stars ? 0 : n)} label={`Your rating for ${s.name}`} />
               </div>
+              <NextUp show={s} counts={counts} />
+              <SeriesLists show={s} />
             </div>
           </aside>
         </div>
@@ -195,22 +199,11 @@ export function TvCapsule({ id, onName }: { id: number; onName: (label: string) 
           </div>
         </Sec>
 
-        <Sec id="seasons" label="Seasons" title="Season by season" aside={`${s.number_of_episodes} episodes`}>
+        <Sec id="seasons" label="Seasons" title="Season by season" aside={`${s.number_of_episodes} episodes · tick what you have watched`}>
           {seasons.length ? (
-            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {seasons.map((x) => (
-                <li key={x.id} className="flex gap-4 rounded-2xl border border-line bg-island p-3">
-                  <span className="relative aspect-[2/3] w-20 shrink-0 overflow-hidden rounded-xl ring-1 ring-line">
-                    <Pic path={x.poster_path ?? s.poster_path} kind="poster" alt="" sizes="80px" title={x.name} />
-                  </span>
-                  <span className="min-w-0 flex-1 py-1">
-                    <span className="t-display block truncate text-xl">{x.name}</span>
-                    <span className="t-mono mt-1.5 block text-dim">
-                      {x.episode_count} episodes{x.air_date ? ` · ${yearOf(x.air_date)}` : ''}
-                    </span>
-                    {x.overview && <span className="mt-2 line-clamp-3 text-[13px] leading-snug text-dim">{x.overview}</span>}
-                  </span>
-                </li>
+                <SeasonCard key={x.id} show={s} season={x} counts={counts} fallbackPoster={s.poster_path} />
               ))}
             </ul>
           ) : (

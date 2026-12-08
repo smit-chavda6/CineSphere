@@ -13,6 +13,7 @@ import {
   Search,
   Settings2,
   Sparkles,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useUi } from '@/store/ui';
@@ -74,9 +75,15 @@ const STEPS: Step[] = [
     body: 'Set your region, choose the streaming services you have so you only see films on them, and switch between dark and light.',
   },
   {
+    target: ['[data-tour="account"]'],
+    icon: UserRound,
+    title: 'Sign in, if you like',
+    body: 'Without an account, what you save stays in this browser. Sign in with an email and a password and your watchlist, ratings and lists follow you to your phone and laptop. It is free and optional.',
+  },
+  {
     icon: MousePointerClick,
     title: 'Posters do more than open',
-    body: 'Open one to see its trailer, cast and where to watch. Its corner buttons save it or mark it seen, and on a computer, resting the pointer on it plays the trailer. Everything you save stays in this browser: there is no account to create.',
+    body: 'Open one to see its trailer, cast and where to watch. Its corner buttons save it or mark it seen, and on a computer, resting the pointer on it plays the trailer. You can save, rate and build lists without ever signing in.',
   },
 ];
 
